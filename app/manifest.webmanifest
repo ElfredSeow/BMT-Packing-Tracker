@@ -1,0 +1,14 @@
+{
+  "name": "Tekong Stockpile",
+  "short_name": "Stockpile",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#171C2A",
+  "theme_color": "#222A3F",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

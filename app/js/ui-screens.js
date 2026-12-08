@@ -1,0 +1,722 @@
+/* Tekong Stockpile v2 - screens. Each screen fn(state, route) returns an element (or null = go home). */
+(function () {
+  'use strict';
+  var UI = window.UI, h = UI.h;
+  var CATS = ['Toiletries', 'Skincare', 'Remedies', 'Clothing', 'Food', 'Supplies'];
+  UI.CATS = CATS;
+  function S() { return window.Store.sel; }
+  function find(st, id) { for (var i = 0; i < st.items.length; i++) if (st.items[i].id === id) return st.items[i]; return null; }
+  function rerender() { if (UI.render) UI.render(); }
+  function sorted(items) {
+    return items.slice().sort(function (a, b) {
+      var x = S().headroom(a), y = S().headroom(b);
+      if (x !== y) return x < y ? -1 : 1;
+      return (a.order - b.order) || a.name.localeCompare(b.name);
+    });
+  }
+  function actionButtons(item, withDetails) {
+    var one = S().unitWord(item, 1);
+    return h('div', { class: 'acts' }, [
+      h('button', { type: 'button', class: 'btn primary', onclick: function () { UI.use(item); } }, [UI.icon('minus', 22, '#2A1A1F'), item.kind === 'levels' ? 'Use 10%' : 'Used one']),
+      h('button', { type: 'button', class: 'btn ghost', 'aria-label': 'Add one ' + (one || '') + ' to ' + item.name, onclick: function () { UI.done(window.Store.addOne(item.id), 'Added one · ' + item.name); } }, '+ Add one'),
+      withDetails ? h('a', { class: 'btn text', href: '#/item/' + encodeURIComponent(item.id), text: 'Details' }) : null]);
+  }
+  function bottleRow(item, tall) {
+    var next = S().nextIndex(item);
+    return h('div', { class: 'bottles' }, item.levels.map(function (pct, i) {
+      return h('button', { type: 'button', class: 'bottle-btn' + (i === next ? ' next' : ''), 'aria-label': item.name + ' ' + (item.levels.length > 1 ? '#' + (i + 1) + ' ' : '') + pct + '%, change level',
+        onclick: function () { UI.levelSheet(item.id, i); } }, [
+        i === next ? h('span', { class: 'nexttag', text: 'Next' }) : null,
+        UI.bottle(pct, tall ? 'tall' : 'row'), h('span', { class: 'pc', text: pct + '%' })]);
+    }));
+  }
+
+  /* ================= Home ================= */
+  UI.screens = {};
+  UI.screens.home = function (st) {
+    var sel = S(), t = sel.today(st), root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(true, [
+      UI.syncChip(st.sync),
+      h('span', { class: 'date', text: t.label || sel.dayLabel(sel.dayKey(new Date())) }),
+      UI.headline('Used today')]));
+    var body = h('div', { class: 'body' });
+    var tiles = h('div', { class: 'used-row' });
+    if (!t.used.length) {
+      body.appendChild(h('div', { class: 'used-empty warm' }, [h('b', { text: 'Nothing used yet today' }), h('span', { text: 'Tap the − button to log what you use.' })]));
+    } else {
+      t.used.slice(0, 2).forEach(function (u) {
+        var item = find(st, u.itemId);
+        var lv = item && item.kind === 'levels', pctOnly = lv && !u.units && u.pct > 0;
+        var word = pctOnly ? 'used' : item ? (lv ? (sel.unitWord(item, u.units) + ' finished').trim() : 'used') : 'used';
+        var tile = h(item ? 'a' : 'div', { class: 'used-tile warm', href: item ? '#/item/' + encodeURIComponent(item.id) : null }, [
+          h('div', { class: 'top' }, [UI.badge(item ? UI.itemIcon(item, 24) : UI.icon('box', 24, '#F4F3FA')), h('span', { class: 'nm', text: u.name })]),
+          h('div', { class: 'mid' }, [h('span', { class: 'num', text: pctOnly ? u.pct + '%' : String(u.units) }), h('span', { class: 'unit', text: word }),
+            lv && u.units > 0 && u.pct > 0 ? h('span', { class: 'pctline', text: u.pct + '% used' }) : null]),
+          h('span', { class: 'left', text: u.leftText || '' })]);
+        tiles.appendChild(tile);
+      });
+      body.appendChild(tiles);
+      if (t.used.length > 2) body.appendChild(h('a', { class: 'more-pill flat', href: '#/history?tab=used', text: '+' + (t.used.length - 2) + ' more today' }));
+    }
+    if (t.restocked.length) {
+      var total = t.restocked.reduce(function (a, r) { return a + (r.units || 0); }, 0);
+      var chips = h('div', { class: 'chips' });
+      t.restocked.slice(0, 2).forEach(function (r) { chips.appendChild(h('span', { class: 'chip flat', text: r.name + (r.units ? ' +' + r.units : '') + (r.isNew ? ' (new)' : '') })); });
+      if (t.restocked.length > 2) chips.appendChild(h('span', { class: 'chip flat', text: '+' + (t.restocked.length - 2) + ' more' }));
+      body.appendChild(h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [h('span', { class: 'sec-label', text: 'Brought in' + (total ? ' · ' + total : '') }), chips]));
+    }
+    if (t.low.length) {
+      var first = t.low[0];
+      body.appendChild(h('a', { class: 'low-pill', href: '#/search?filter=low' }, [UI.icon('alert', 22, '#fff'), h('b', { text: 'Low' }),
+        h('span', { class: 't', text: '· ' + first.name + ' · ' + sel.amountText(first) + (t.low.length > 1 ? ' +' + (t.low.length - 1) + ' more' : '') }), UI.icon('chevron', 22, '#fff')]));
+    }
+    body.appendChild(bookoutCard(st));
+    body.appendChild(h('span', { class: 'sec-label', style: 'margin-top:2px', text: 'Your kit · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
+    var kit = h('div', { class: 'kit' });
+    sel.categories(st).forEach(function (c) {
+      kit.appendChild(h('a', { class: 'cat-tile glass', href: '#/cat/' + encodeURIComponent(c.name) }, [
+        UI.badge(UI.icon(c.name, 22, '#F4F3FA'), true),
+        c.lowCount ? h('span', { class: 'tag lowtag', text: c.lowCount + ' low' }) : null,
+        h('span', { style: 'display:flex;flex-direction:column' }, [h('span', { class: 'nm', text: c.name }), h('span', { class: 'ct', text: c.count + ' ' + UI.plural(c.count, 'item') })])]));
+    });
+    body.appendChild(kit);
+    root.appendChild(body);
+    return root;
+  };
+
+
+  /* ================= Book out (home card, sheet) ================= */
+  function sgt(ms) { var d = new Date(ms + 8 * 3600000).toISOString(); return { date: d.slice(0, 10), time: d.slice(11, 16) }; }
+  function fromSgt(date, time) { var t = Date.parse(date + 'T' + (time || '00:00') + ':00+08:00'); return isFinite(t) ? t : NaN; }
+  // Coming Friday 11:30 (SGT) if today is before Friday, else the Friday after; book-in is the Sunday after that, 20:30.
+  function tripDefaults() {
+    var now = Date.now(), k = S().dayKey(now), p = k.split('-'), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+    var add = dow < 5 ? 5 - dow : 12 - dow, fri = sgt(Date.UTC(+p[0], +p[1] - 1, +p[2]) + add * 86400000 - 8 * 3600000 + 12 * 3600000).date;
+    var sun = sgt(fromSgt(fri, '12:00') + 2 * 86400000).date;
+    return { outDate: fri, outTime: '11:30', inDate: sun, inTime: '20:30' };
+  }
+  UI.openTripSheet = function () {
+    var st = window.Store.getState(), d = tripDefaults();
+    if (st.bookoutAt) { var o = sgt(Date.parse(st.bookoutAt)); d.outDate = o.date; d.outTime = o.time; }
+    if (st.bookoutAt && st.bookinAt) { var b = sgt(Date.parse(st.bookinAt)); d.inDate = b.date; d.inTime = b.time; }
+    else if (st.bookoutAt) { d.inDate = ''; d.inTime = ''; }
+    UI.openSheet(st.bookoutAt ? 'Edit book out' : 'Book out', function (box) {
+      function dt(id, type, val, label) { return h('input', { type: type, class: 'field', id: id, value: val, 'aria-label': label }); }
+      var od = dt('t-od', 'date', d.outDate, 'Book out date'), ot = dt('t-ot', 'time', d.outTime, 'Book out time');
+      var id_ = dt('t-id', 'date', d.inDate, 'Book in date'), it = dt('t-it', 'time', d.inTime, 'Book in time');
+      var err = h('p', { class: 'helper', role: 'alert', style: 'color:#FFB4BA;min-height:0' });
+      function pair(a, b) { return h('div', { class: 'dt-pair' }, [a, b]); }
+      UI.append(box, [
+        h('span', { class: 'lbl-s', text: 'Book out' }), pair(od, ot),
+        h('span', { class: 'lbl-s', text: 'Book in (optional)' }), pair(id_, it),
+        h('button', { type: 'button', class: 'btn text', style: 'align-self:flex-start', text: 'No book-in date', onclick: function () { id_.value = ''; it.value = ''; } }),
+        err,
+        h('button', { type: 'button', class: 'btn primary', text: 'Save', onclick: function () {
+          var out = fromSgt(od.value, ot.value), inn = null;
+          if (!od.value || isNaN(out)) { err.textContent = 'Pick a book-out date and time.'; return; }
+          if (id_.value) {
+            inn = fromSgt(id_.value, it.value || '20:30');
+            if (isNaN(inn)) { err.textContent = 'That book-in date is not valid.'; return; }
+            if (inn <= out) { err.textContent = 'Book in must be after book out.'; return; }
+          }
+          var r1 = window.Store.setBookout(new Date(out).toISOString());
+          var r2 = r1 && r1.ok !== false ? window.Store.setBookin(inn === null ? null : new Date(inn).toISOString()) : r1;
+          if (!r2 || r2.ok === false) { err.textContent = (r2 && r2.message) || 'Could not save.'; return; }
+          UI.closeSheet(); UI.toast('Book out saved');
+        } })]);
+    }, { name: 'trip', focus: '#t-od', doneText: 'Cancel' });
+  };
+  function bookoutCard(st) {
+    var sel = S(), t = sel.trip(st, Date.now()), c;
+    if (!t) {
+      return h('div', { class: 'bo-card glass' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
+        h('div', { class: 'bo-main' }, [h('span', { class: 'bo-k', text: 'Next book out' }), h('span', { class: 'bo-sub', text: 'No date set yet' })]),
+        h('button', { type: 'button', class: 'btn ghost', text: 'Set date', onclick: UI.openTripSheet })]);
+    }
+    if (t.phase === 'back') {
+      return h('div', { class: 'bo-card glass back' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
+        h('div', { class: 'bo-main' }, [h('span', { class: 'bo-big', style: 'font-size:22px', text: 'Welcome back' }), h('span', { class: 'bo-sub', text: 'Booked in ' + t.bookinLabel })]),
+        h('div', { class: 'bo-btns' }, [
+          h('button', { type: 'button', class: 'btn ghost', text: 'Clear', onclick: function () { UI.done(window.Store.endTrip(), 'Trip cleared'); } }),
+          h('button', { type: 'button', class: 'btn primary', style: 'min-height:48px', text: 'Set next', onclick: UI.openTripSheet })])]);
+    }
+    if (t.phase === 'out') {
+      return h('a', { class: 'bo-card glass', href: '#/bookout' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
+        h('div', { class: 'bo-main' }, [h('span', { class: 'bo-k', text: 'Booked out' }),
+          h('span', { class: 'bo-big', style: 'font-size:24px', text: t.msLeft === null ? 'Enjoy your time' : 'Back in ' + UI.countdown(t.msLeft) }),
+          h('span', { class: 'bo-sub', text: t.bookinLabel ? 'Book in ' + t.bookinLabel : 'Out since ' + t.label })]),
+        UI.icon('chevron', 22)]);
+    }
+    var hl = sel.homeList(st, Date.now());
+    c = h('a', { class: 'bo-card glass up', href: '#/bookout' }, [
+      h('div', { class: 'bo-main' }, [h('span', { class: 'bo-k', text: 'Book out in' }), h('span', { class: 'bo-big', text: UI.countdown(t.msLeft) }),
+        h('span', { class: 'bo-sub', text: t.label }),
+        h('span', { class: 'bo-prog' }, [h('span', { class: 'bo-line', role: 'img', 'aria-label': hl.doneCount + ' of ' + hl.total + ' done' }, h('span', { style: 'width:' + (hl.total ? Math.round(100 * hl.doneCount / hl.total) : 0) + '%' })),
+          h('span', { class: 'bo-sub', text: 'Home list · ' + hl.doneCount + '/' + hl.total + ' done' })])]),
+      UI.icon('chevron', 22)]);
+    return c;
+  }
+
+  /* ================= Category ================= */
+  UI.screens.cat = function (st, route) {
+    var cat = route.arg;
+    if (CATS.indexOf(cat) < 0) return null;
+    var items = sorted(st.items.filter(function (i) { return i.category === cat; }));
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.backBtn(),
+      h('span', { class: 'label', text: items.length + ' ' + UI.plural(items.length, 'item') }),
+      UI.headline(cat),
+      h('button', { type: 'button', class: 'round-btn glass addtop', 'aria-label': 'Add item to ' + cat, onclick: function () { UI.openAdd({ category: cat }); } }, UI.icon('plus', 24))]));
+    var body = h('div', { class: 'body pull' });
+    if (!items.length) body.appendChild(h('p', { class: 'empty-note', text: 'Nothing here yet. Tap + to add an item.' }));
+    var openId = UI.expanded[cat] === undefined ? (items[0] && items[0].id) : UI.expanded[cat];
+    var grid = h('div', { class: 'grid' });
+    items.forEach(function (item) {
+      var sel = S(), isOpen = item.id === openId;
+      if (isOpen) {
+        var card = h('div', { class: 'tilewrap open' }, h('div', { class: 'card glass' }, [
+          h('button', { type: 'button', class: 'hd', 'aria-expanded': 'true', 'aria-label': item.name + ', collapse', style: 'background:none;border:0;padding:0;text-align:left;color:inherit;min-height:44px',
+            onclick: function () { UI.expanded[cat] = null; rerender(); } }, [UI.badge(UI.itemIcon(item, 24)),
+            h('span', { class: 'grow' }, [h('span', { class: 't1', text: item.name }), h('span', { class: 't2', text: sel.amountText(item) })]),
+            UI.noteBadge(sel.noteCount(st, item.id)), UI.statusTag(item)]),
+          item.kind === 'levels' ? (item.levels.length ? bottleRow(item, false) : h('p', { class: 'helper', text: 'No ' + item.name + ' left' }))
+            : h('div', { class: 'big-count' }, [h('span', { class: 'n', text: item.qty == null ? '–' : String(item.qty) }), h('span', { class: 'u', text: item.qty == null ? 'Not counted' : sel.unitWord(item, item.qty) + ' on hand' })]),
+          actionButtons(item, true)]));
+        grid.appendChild(card);
+      } else {
+        var tile = h('button', { type: 'button', class: 'tile glass', 'aria-label': item.name + ', ' + sel.amountText(item) + ', expand', onclick: function () { UI.expanded[cat] = item.id; rerender(); } });
+        var tag = UI.statusTag(item);
+        UI.append(tile, [h('span', { class: 'nm' + (tag ? ' pad' : ''), text: item.name }), tag ? h('span', { class: 'tagpos' }, tag) : null]);
+        if (item.kind === 'levels') {
+          var g = h('div', { class: 'gauges' });
+          item.levels.slice(0, 6).forEach(function (p) { g.appendChild(UI.bottle(p, 'mini')); });
+          if (item.levels.length > 6) g.appendChild(h('span', { class: 'amt', text: '+' + (item.levels.length - 6) }));
+          tile.appendChild(g);
+        } else tile.appendChild(h('div', { class: 'bignum', text: item.qty == null ? '–' : String(item.qty) }));
+        tile.appendChild(h('div', { class: 'bot' }, h('span', { class: 'amt', text: sel.amountText(item) })));
+        var nb = UI.noteBadge(sel.noteCount(st, item.id), 'tilepos');
+        if (nb) tile.appendChild(nb);
+        grid.appendChild(h('div', { class: 'tilewrap' }, [tile, UI.minusBtn(item)]));
+      }
+    });
+    body.appendChild(grid);
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Item ================= */
+  function stepper(label, valueText, onMinus, onPlus) {
+    return h('div', { class: 'stepper' }, [
+      h('button', { type: 'button', class: 'step-btn', 'aria-label': 'Decrease ' + label, onclick: onMinus }, UI.icon('minusPlain', 22)),
+      h('span', { class: 'val', 'aria-live': 'polite', text: valueText }),
+      h('button', { type: 'button', class: 'step-btn', 'aria-label': 'Increase ' + label, onclick: onPlus }, UI.icon('plus', 22))]);
+  }
+  function commitField(item, key, field, patchKey) {
+    var dk = 'item:' + item.id + ':' + key;
+    function commit() {
+      var v = field.value, cur = item[patchKey] == null ? '' : String(item[patchKey]);
+      delete UI.drafts[dk];
+      if (v === cur) return;
+      var patch = {}; patch[patchKey] = v;
+      if (patchKey === 'name' && !v.trim()) { field.value = cur; return; }
+      var r = window.Store.editItem(item.id, patch);
+      if (!r || r.ok === false) { UI.toast((r && r.message) || 'Could not save'); field.value = cur; }
+    }
+    field.addEventListener('blur', commit);
+    if (field.tagName !== 'TEXTAREA') field.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); field.blur(); } });
+  }
+
+  /* ---- notes card ---- */
+  function notesCard(st, item) {
+    var sel = S(), card = h('div', { class: 'notes-card glass' }), key = 'note:new:' + item.id;
+    card.appendChild(h('h2', { text: 'Notes' }));
+    var nf = UI.field(key, { type: 'text', maxlength: '500', placeholder: 'Add a note…', 'aria-label': 'Add a note', autocomplete: 'off', enterkeyhint: 'done' }, '');
+    function save() {
+      var r = window.Store.addNote(item.id, nf.value);
+      if (UI.done(r, 'Note added')) { delete UI.drafts[key]; nf.value = ''; }
+    }
+    nf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    card.appendChild(h('div', { class: 'note-add' }, [nf, h('button', { type: 'button', class: 'btn primary', text: 'Add', onclick: save })]));
+    var rows = [];
+    if (item.note) rows.push({ id: 'older', text: item.note, label: 'Older note' });
+    sel.notesFor(st, item.id).forEach(function (n) { rows.push({ id: n.id, text: n.text, tm: UI.noteTime(n.at) }); });
+    if (!rows.length) card.appendChild(h('p', { class: 'helper', style: 'padding:0', text: 'Nothing yet. Jot down sizes, brands or what to buy.' }));
+    rows.forEach(function (r) {
+      var me = item.id + '/' + r.id;
+      if (UI.noteEdit === me) {
+        var ek = 'note:edit:' + me, ef = UI.field(ek, { type: 'text', maxlength: '500', 'aria-label': 'Edit note', autocomplete: 'off' }, r.text);
+        function close() { UI.noteEdit = null; delete UI.drafts[ek]; rerender(); }
+        function commit() {
+          var res = r.id === 'older' ? window.Store.editItem(item.id, { note: ef.value }) : window.Store.editNote(r.id, ef.value);
+          if (!res || res.ok === false) { UI.toast((res && res.message) || 'Could not save'); return; }
+          close();
+        }
+        ef.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); close(); } });
+        card.appendChild(h('div', { class: 'note-row editing' }, [r.label ? h('span', { class: 'note-pin', text: r.label }) : null, ef,
+          h('div', { class: 'note-btns' }, [h('button', { type: 'button', class: 'btn primary', style: 'min-height:44px', text: 'Save', onclick: commit }),
+            h('button', { type: 'button', class: 'btn ghost', style: 'min-height:44px', text: 'Cancel', onclick: close })])]));
+        return;
+      }
+      card.appendChild(h('div', { class: 'note-row' }, [
+        h('button', { type: 'button', class: 'note-main', 'aria-label': (r.label ? r.label + ': ' : 'Note: ') + r.text + '. Tap to edit', onclick: function () {
+          UI.noteEdit = me; rerender();
+          var f = document.querySelector('[data-k="note:edit:' + me + '"]'); if (f) { try { f.focus(); } catch (e) {} }
+        } }, [r.label ? h('span', { class: 'note-pin', text: r.label }) : null, h('span', { class: 'tx', text: r.text }), r.tm ? h('span', { class: 'tm', text: r.tm }) : null]),
+        r.id === 'older' ? null : h('button', { type: 'button', class: 'note-del', 'aria-label': 'Delete note', onclick: function () {
+          UI.done(window.Store.deleteNote(r.id), 'Note deleted'); } }, UI.icon('trash', 20))]));
+    });
+    return card;
+  }
+  UI.screens.item = function (st, route) {
+    var sel = S(), item = find(st, route.arg);
+    if (!item) return null;
+    var root = h('div', { class: 'screen' }), isL = item.kind === 'levels', n = item.levels.length;
+    var lbl = item.category + ' · ' + (isL ? n + ' ' + sel.unitWord(item, n).trim() : (item.qty == null ? 'not counted' : item.qty + ' ' + sel.unitWord(item, item.qty)));
+    root.appendChild(UI.lake(false, [UI.backBtn(), h('span', { class: 'label', text: item.category }),
+      h('span', { class: 'chip-top glass', text: sel.amountText(item) }), UI.headline(item.name, true)]));
+    var body = h('div', { class: 'body pull' });
+    if (isL) {
+      body.appendChild(h('div', { class: 'item-bottles glass' }, n ? bottleRow(item, true) : h('p', { class: 'helper', text: 'No ' + item.name + ' left. Add one below.' })));
+    } else {
+      body.appendChild(h('div', { class: 'item-count glass' }, [h('div', { class: 'big-count' }, [h('span', { class: 'n', text: item.qty == null ? '–' : String(item.qty) }),
+        h('span', { class: 'u', text: item.qty == null ? 'Not counted yet' : sel.unitWord(item, item.qty) + ' on hand' })]),
+        item.used > 0 ? h('p', { class: 'helper', style: 'padding:6px 0 0', text: item.used + ' ' + (item.category === 'Clothing' ? 'worn' : 'used') }) : null]));
+    }
+    var one = sel.unitWord(item, 1);
+    body.appendChild(h('button', { type: 'button', class: 'btn primary big', onclick: function () { UI.use(item); } }, [UI.icon('minus', 24, '#2A1A1F'), isL ? 'Use 10%' : 'Used one' + (one ? ' ' + one : '')]));
+    body.appendChild(h('p', { class: 'helper', text: isL ? (n ? 'Pick a pack, take 10% off it' : 'Nothing left to use') : 'Takes one off what is on hand and counts it as used' }));
+    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: function () { UI.done(window.Store.addOne(item.id), 'Added one · ' + item.name); } }, '+ Add one' + (one ? ' ' + one : '')));
+    body.appendChild(h('p', { class: 'helper', text: isL ? 'Adds a full one (100%)' : 'Adds one to what is on hand' }));
+    body.appendChild(h('button', { type: 'button', class: 'btn text', style: 'align-self:flex-start', text: 'Remove (not used)', onclick: function () { UI.openRemove(item.id); } }));
+    if (!isL && item.category === 'Clothing' && item.used > 0) {
+      body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: function () { UI.done(window.Store.markWashed(item.id), 'Marked ' + item.used + ' washed · ' + item.name); } }, 'Mark washed (' + item.used + ')'));
+    }
+    if (!isL && item.qty == null) {
+      var cf = UI.field('item:' + item.id + ':count', { type: 'number', inputmode: 'numeric', min: '0', placeholder: 'How many on hand?', 'aria-label': 'Set count' }, '');
+      body.appendChild(h('div', { style: 'display:flex;gap:8px' }, [cf, h('button', { type: 'button', class: 'btn primary', style: 'min-height:48px;flex:none', text: 'Set count', onclick: function () {
+        var v = parseInt(cf.value, 10); if (isNaN(v) || v < 0) { UI.toast('Enter a number, 0 or more'); return; }
+        delete UI.drafts['item:' + item.id + ':count']; UI.done(window.Store.setCount(item.id, v), 'Count set · ' + item.name); } })]));
+    }
+    body.appendChild(notesCard(st, item));
+    // settings card
+    var card = h('div', { class: 'set-card glass' });
+    if (isL) {
+      card.appendChild(h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Refillable' }),
+        h('span', { class: 'sub', text: item.refillable ? 'On: empty bottles stay until refilled' : 'Off: a bottle at 0% is finished and removed' })]),
+        UI.sw('Refillable', item.refillable, function (v) { UI.done(window.Store.setRefillable(item.id, v)); })]));
+    }
+    var step = isL ? 5 : 1, low = item.lowAt;
+    card.appendChild(h('div', { class: 'set-row' }, [h('span', { class: 'lbl', text: 'Low mark' }),
+      stepper('low mark', low + (isL ? '%' : ''), function () { UI.done(window.Store.editItem(item.id, { lowAt: Math.max(0, low - step) })); },
+        function () { UI.done(window.Store.editItem(item.id, { lowAt: low + step })); })]));
+    var defUnit = sel.unitWord({ name: item.name, category: item.category, kind: item.kind, unit: '' }, 2);
+    var uf = UI.field('item:' + item.id + ':unit', { type: 'text', maxlength: '20', placeholder: defUnit || 'e.g. packs', id: 'f-unit', 'aria-labelledby': 'l-unit' }, item.unit);
+    commitField(item, 'unit', uf, 'unit');
+    card.appendChild(h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', id: 'l-unit', for: 'f-unit', text: 'Unit' }), uf]));
+    var nf = UI.field('item:' + item.id + ':name', { type: 'text', maxlength: '40', id: 'f-name' }, item.name);
+    commitField(item, 'name', nf, 'name');
+    card.appendChild(h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'f-name', text: 'Name' }), nf]));
+    var cs = h('select', { class: 'field', id: 'f-cat', onchange: function (e) { var r = window.Store.editItem(item.id, { category: e.target.value }); if (!r || r.ok === false) UI.toast((r && r.message) || 'Could not save'); } },
+      CATS.map(function (c) { var o = h('option', { value: c, text: c }); if (c === item.category) o.selected = true; return o; }));
+    card.appendChild(h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'f-cat', text: 'Category' }), cs]));
+    body.appendChild(card);
+    // fix a number
+    var det = h('details', { class: 'disc glass' }, [h('summary', null, [h('span', { text: 'Fix a number' }), UI.icon('chevron', 22)])]);
+    if (UI.discOpen) det.open = true;
+    det.addEventListener('toggle', function () { UI.discOpen = det.open; });
+    var inner = h('div', { class: 'inner' });
+    function fixRow(label, val, fn) {
+      inner.appendChild(h('div', { class: 'set-row' }, [h('span', { class: 'lbl', text: label }),
+        stepper(label, String(val), function () { UI.done(fn(-1)); }, function () { UI.done(fn(1)); })]));
+    }
+    if (isL) fixRow('Finished so far', item.used, function (d) { return window.Store.adjustUsed(item.id, d); });
+    else {
+      fixRow('On hand', item.qty == null ? 0 : item.qty, function (d) { return window.Store.adjustQty(item.id, d); });
+      fixRow(item.category === 'Clothing' ? 'Worn' : 'Used', item.used, function (d) { return window.Store.adjustUsed(item.id, d); });
+    }
+    det.appendChild(inner);
+    body.appendChild(det);
+    // recent
+    var rec = sel.recentFor(st, item.id, 5), list = h('div', { class: 'list glass' });
+    if (!rec.length) list.appendChild(h('div', { class: 'empty', text: 'No activity yet.' }));
+    rec.forEach(function (e) { list.appendChild(h('div', { class: 'li' }, [h('span', { text: e.text }), h('span', { class: 'tm', text: UI.rel(e.at) })])); });
+    body.appendChild(h('span', { class: 'sec-label', text: 'Recent' }));
+    body.appendChild(list);
+    // delete
+    if (UI.confirmDel === item.id) {
+      body.appendChild(h('div', { class: 'notice glass' }, [h('b', { text: 'Delete ' + item.name + '?' }), h('span', { class: 'helper', style: 'padding:0', text: 'This removes it from your kit. It cannot be undone.' }),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
+          h('button', { type: 'button', class: 'btn danger', text: 'Yes, delete', onclick: function () {
+            var cat = item.category; UI.confirmDel = null; var r = window.Store.deleteItem(item.id);
+            if (UI.done(r)) { UI.toast('Deleted · ' + item.name); UI.go('#/cat/' + encodeURIComponent(cat)); } } }),
+          h('button', { type: 'button', class: 'btn ghost', text: 'Keep it', onclick: function () { UI.confirmDel = null; rerender(); } })])]));
+    } else body.appendChild(h('button', { type: 'button', class: 'btn danger', style: 'align-self:flex-start', text: 'Delete item', onclick: function () { UI.confirmDel = item.id; rerender(); } }));
+    root.appendChild(body);
+    return root;
+  };
+
+
+  /* ================= Book out screen ================= */
+  function checkRow(r) {
+    var btn = h('button', { type: 'button', class: 'check-row flat' + (r.done ? ' done' : ''), role: 'checkbox', 'aria-checked': r.done ? 'true' : 'false',
+      onclick: function () { UI.done(window.Store.toggleHome(r.id, r.itemId)); } }, [
+      h('span', { class: 'cbox' }, r.done ? UI.icon('check', 18, '#2A1A1F') : null),
+      h('span', { class: 'ct' }, h('span', { class: 'tx', text: r.text })),
+      r.hint ? h('span', { class: 'hint', text: r.hint }) : null]);
+    if (r.auto) return btn;
+    return h('div', { class: 'check-wrap' }, [btn, h('button', { type: 'button', class: 'note-del', 'aria-label': 'Delete ' + r.text, onclick: function () {
+      UI.done(window.Store.deleteHome(r.id), 'Removed'); } }, UI.icon('trash', 20))]);
+  }
+  UI.screens.bookout = function (st) {
+    var sel = S(), t = sel.trip(st, Date.now()), root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.backBtn(), UI.syncChip(st.sync), UI.headline('Book out')]));
+    var body = h('div', { class: 'body pull' });
+    if (!t) {
+      body.appendChild(h('div', { class: 'card glass' }, [h('b', { text: 'No book out set' }), h('span', { class: 'helper', style: 'padding:0', text: 'Set a date to get a countdown and a list of what to sort at home.' }),
+        h('button', { type: 'button', class: 'btn primary', text: 'Set date', onclick: UI.openTripSheet })]));
+      root.appendChild(body);
+      return root;
+    }
+    var phaseTxt = t.phase === 'upcoming' ? 'In ' + UI.countdown(t.msLeft) : t.phase === 'out' ? (t.msLeft === null ? 'Booked out' : 'Booked out · back in ' + UI.countdown(t.msLeft)) : 'Welcome back';
+    body.appendChild(h('div', { class: 'card glass trip-card' }, [
+      h('span', { class: 'bo-big', style: 'font-size:30px', text: phaseTxt }),
+      h('div', { class: 'syncline' }, [h('span', { text: 'Book out' }), h('span', { text: t.label })]),
+      h('div', { class: 'syncline' }, [h('span', { text: 'Book in' }), h('span', { text: t.bookinLabel || 'Not set' })]),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:4px' }, [
+        h('button', { type: 'button', class: 'btn ghost', text: 'Edit', onclick: UI.openTripSheet }),
+        h('button', { type: 'button', class: 'btn danger', text: 'End trip', onclick: function () { UI.done(window.Store.endTrip(), 'Trip ended'); } })])]));
+    var hl = sel.homeList(st, Date.now());
+    function section(title, rows, extra) {
+      body.appendChild(h('span', { class: 'sec-label', text: title }));
+      body.appendChild(h('div', { class: 'rows', role: 'group', 'aria-label': title }, rows.map(checkRow)));
+      if (extra) body.appendChild(extra);
+    }
+    if (!hl.total) body.appendChild(h('p', { class: 'empty-note', text: 'Nothing low. Enjoy your book out.' }));
+    if (hl.buy.length) section('Buy at home', hl.buy);
+    if (hl.bringBack.length) section('Bring back', hl.bringBack);
+    body.appendChild(h('span', { class: 'sec-label', text: 'My list' }));
+    if (hl.own.length) body.appendChild(h('div', { class: 'rows', role: 'group', 'aria-label': 'My list' }, hl.own.map(checkRow)));
+    var key = 'home:new', hf = UI.field(key, { type: 'text', maxlength: '200', placeholder: 'Add to your list…', 'aria-label': 'Add to your list', autocomplete: 'off', enterkeyhint: 'done' }, '');
+    function add() { var r = window.Store.addHome(hf.value); if (UI.done(r)) { delete UI.drafts[key]; hf.value = ''; } }
+    hf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    body.appendChild(h('div', { class: 'note-add' }, [hf, h('button', { type: 'button', class: 'btn primary', text: 'Add', onclick: add })]));
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= History ================= */
+  UI.screens.history = function (st, route) {
+    var sel = S(), tab = route.params.tab === 'used' ? 'used' : 'restock';
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.headline('History')]));
+    var body = h('div', { class: 'body pull' });
+    function seg(id, label) {
+      return h('button', { type: 'button', 'aria-pressed': tab === id ? 'true' : 'false', text: label, onclick: function () {
+        history.replaceState(null, '', '#/history?tab=' + id); rerender(); } });
+    }
+    body.appendChild(h('div', { class: 'seg glass', role: 'group', 'aria-label': 'History type' }, [seg('restock', 'Brought in'), seg('used', 'Used')]));
+    var days = sel.history(st, tab, 30);
+    if (!days.length) body.appendChild(h('p', { class: 'empty-note', text: 'Nothing recorded in the last 30 days.' }));
+    days.forEach(function (d) {
+      var card = h('section', { class: 'day glass' }, [h('h2', { text: d.label })]);
+      d.entries.forEach(function (e) {
+        var item = find(st, e.itemId);
+        var inner = [UI.badge(item ? UI.itemIcon(item, 22) : UI.icon('box', 22, '#F4F3FA'), true),
+          h('span', { class: 'grow', style: 'flex:1;min-width:0;overflow-wrap:anywhere;font-weight:700', text: e.name }),
+          e.isNew ? h('span', { class: 'tag new', text: 'New' }) : null,
+          h('span', { class: 'units' + (tab === 'restock' ? ' in' : ''), text: (tab === 'used' && e.pct > 0 && item && item.kind === 'levels') ? e.unitText : (!e.units && e.isNew) ? '' : (tab === 'restock' ? '+' : '−') + (e.units || 0) + (e.unitText ? ' ' + e.unitText : '') })];
+        card.appendChild(h(item ? 'a' : 'div', { class: 'hrow', href: item ? '#/item/' + encodeURIComponent(item.id) : null }, inner));
+      });
+      body.appendChild(card);
+    });
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Search ================= */
+  UI.screens.search = function (st, route) {
+    var sel = S(), filter = route.params.filter || 'all';
+    if (filter !== 'all' && filter !== 'low' && CATS.indexOf(filter) < 0) filter = 'all';
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.headline('Search')]));
+    var body = h('div', { class: 'body pull' });
+    var qf = UI.field('search:q', { type: 'search', placeholder: 'Search your kit', 'aria-label': 'Search items', enterkeyhint: 'search', autocomplete: 'off' }, '');
+    qf.addEventListener('input', function () { rerender(); });
+    body.appendChild(h('div', { class: 'search-field' }, [UI.icon('search', 22), qf]));
+    var lowN = st.items.filter(function (i) { return sel.status(i) !== 'ok'; }).length, filters = h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter' });
+    function chip(id, label, n) {
+      filters.appendChild(h('button', { type: 'button', class: 'fchip', 'aria-pressed': filter === id ? 'true' : 'false', onclick: function () {
+        history.replaceState(null, '', '#/search?filter=' + encodeURIComponent(id)); rerender(); } }, [label, h('span', { style: 'opacity:.8', text: String(n) })]));
+    }
+    chip('all', 'All', st.items.length); chip('low', 'Low', lowN);
+    sel.categories(st).forEach(function (c) { chip(c.name, c.name, c.count); });
+    body.appendChild(filters);
+    var q = UI.drafts['search:q'] || '', res = sel.search(st, q, filter), rows = h('div', { class: 'rows' });
+    if (!res.length) rows.appendChild(h('p', { class: 'empty-note', text: q ? 'No match for "' + q + '".' : 'Nothing to show here.' }));
+    res.forEach(function (item) {
+      rows.appendChild(h('div', { class: 'row flat' }, [
+        h('a', { class: 'rowlink', href: '#/item/' + encodeURIComponent(item.id) }, [UI.badge(UI.itemIcon(item, 22), true),
+          h('span', { class: 'grow' }, [h('span', { class: 't1', text: item.name }), h('span', { class: 't2', text: item.category + ' · ' + sel.amountText(item) })]),
+          UI.noteBadge(sel.noteCount(st, item.id))]),
+        UI.statusTag(item), UI.minusBtn(item)]));
+    });
+    body.appendChild(rows);
+    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: '+ Add item', onclick: function () { UI.openAdd({}); } }));
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Settings ================= */
+  UI.screens.settings = function (st) {
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.syncChip(st.sync), UI.headline('Settings')]));
+    var body = h('div', { class: 'body pull' });
+    var sy = st.sync || {}, status = sy.status === 'off' ? 'Offline' : sy.status === 'busy' ? 'Syncing…' : 'Synced';
+    body.appendChild(h('div', { class: 'card glass' }, [
+      h('div', { class: 'syncline' }, [h('span', { text: 'Status' }), h('span', { text: status })]),
+      h('div', { class: 'syncline' }, [h('span', { text: 'Waiting to send' }), h('span', { text: String(sy.pending || 0) })]),
+      h('div', { class: 'syncline' }, [h('span', { text: 'Last synced' }), h('span', { text: sy.lastSyncedAt ? UI.clockTime(sy.lastSyncedAt) : 'Not yet' })]),
+      h('button', { type: 'button', class: 'btn ghost', text: 'Sync now', onclick: function () { window.Store.syncNow(); UI.toast('Syncing…'); } })]));
+    var trip = S().trip(st, Date.now());
+    body.appendChild(h('a', { class: 'link-card glass', href: '#/bookout' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
+      h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Book out' }), h('span', { class: 'sub', text: trip ? trip.label : 'Countdown and home list' })]), UI.icon('chevron', 22)]));
+    var tf = UI.field('settings:title', { type: 'text', maxlength: '40', id: 'f-title' }, st.title);
+    function commit() {
+      var v = tf.value.trim(); delete UI.drafts['settings:title'];
+      if (v === st.title) { tf.value = st.title; return; }
+      var r = window.Store.setTitle(v); if (!r || r.ok === false) { UI.toast((r && r.message) || 'Title must be 1 to 40 characters'); tf.value = st.title; }
+    }
+    tf.addEventListener('blur', commit);
+    tf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tf.blur(); } });
+    body.appendChild(h('div', { class: 'set-card glass' }, [
+      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'f-title', text: 'Title' }), tf]),
+      h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Reduce glass effects' }), h('span', { class: 'sub', text: 'Solid panels, easier on older phones' })]),
+        UI.sw('Reduce glass effects', UI.prefs.reduce, function (v) { UI.prefs.reduce = v; UI.savePrefs(); UI.applyPrefs(); rerender(); })])]));
+    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: '+ Add item', onclick: function () { UI.openAdd({}); } }));
+    body.appendChild(h('p', { class: 'foot', text: 'Tekong Stockpile v2 · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Sheets ================= */
+  UI.levelSheet = function (id, index) {
+    var st = window.Store.getState(), item = find(st, id);
+    if (!item || item.levels[index] == null) return;
+    var val = item.levels[index], many = item.levels.length > 1;
+    UI.openSheet(many ? 'Bottle #' + (index + 1) : item.name, function (box) {
+      var prev = h('div', { style: 'display:flex;justify-content:center' }), read = h('div', { class: 'readout' }), warn = h('p', { class: 'helper', style: 'text-align:center;min-height:20px' });
+      var slider = h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(val), 'aria-label': 'Level in percent' });
+      function paint() {
+        val = parseInt(slider.value, 10); prev.textContent = ''; prev.appendChild(UI.bottle(val, 'tall'));
+        read.textContent = val + '%'; warn.textContent = (!item.refillable && val === 0) ? 'Saving at 0% finishes this one.' : '';
+      }
+      slider.addEventListener('input', paint);
+      var cur = find(window.Store.getState(), id);
+      UI.append(box, [h('p', { class: 'helper', style: 'text-align:center', text: item.name }), prev, h('div', { class: 'slider-wrap' }, [read, slider, warn]),
+        h('div', { class: 'btns' }, [
+          h('button', { type: 'button', class: 'btn primary', text: 'Save', onclick: function () {
+            var r = window.Store.setLevel(id, index, val); UI.closeSheet(); UI.done(r, (val === 0 && !item.refillable ? 'Finished · ' : 'Saved · ') + item.name); } }),
+          h('button', { type: 'button', class: 'btn ghost', text: 'Finished', onclick: function () {
+            var r = window.Store.finishContainer(id, index); UI.closeSheet(); UI.done(r, 'Finished · ' + item.name); } }),
+          h('button', { type: 'button', class: 'btn text', text: 'Cancel', onclick: UI.closeSheet })])]);
+      paint();
+    }, { noDone: true, focus: 'input[type=range]', name: 'level' });
+  };
+
+
+
+  /* ================= Remove (not used) sheet ================= */
+  var REASONS = [['took home', 'Took home'], ['gave away', 'Gave away'], ['threw away', 'Threw away'], ['expired', 'Expired']];
+  UI.openRemove = function (id, pre) {
+    var item0 = find(window.Store.getState(), id);
+    if (!item0) return;
+    var m = { picked: {}, n: 1, reason: 'took home' };
+    if (item0.kind === 'levels' && typeof pre === 'number' && item0.levels[pre] !== undefined) m.picked[pre] = true;
+    UI.openSheet('Remove', function (box) {
+      var dyn = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
+      box.appendChild(dyn);
+      function paint() {
+        var item = find(window.Store.getState(), id);
+        dyn.textContent = '';
+        if (!item) { UI.closeSheet(); return; }
+        var lv = item.kind === 'levels', count;
+        dyn.appendChild(h('p', { class: 'helper', style: 'text-align:center', text: item.name + ' · ' + S().amountText(item) }));
+        if (lv) {
+          var keys = Object.keys(m.picked).filter(function (k) { return m.picked[k] && item.levels[+k] !== undefined; });
+          count = keys.length;
+          dyn.appendChild(h('p', { class: 'helper pk-sub', style: 'text-align:center', text: item.levels.length ? 'Pick what to remove' : 'Nothing left to remove' }));
+          var packs = h('div', { class: 'packs', role: 'group', 'aria-label': 'Packs to remove' });
+          item.levels.forEach(function (pct, i) {
+            var on = !!m.picked[i];
+            packs.appendChild(h('button', { type: 'button', class: 'pk', 'aria-pressed': on ? 'true' : 'false', 'aria-label': 'Pack ' + (i + 1) + ', ' + pct + '%',
+              onclick: function () { m.picked[i] = !m.picked[i]; paint(); } }, [UI.bottle(pct, 'row'), h('span', { class: 'pc', text: pct + '%' }),
+              h('span', { class: 'st', text: on ? 'Remove' : '' })]));
+          });
+          dyn.appendChild(packs);
+        } else {
+          var max = item.qty || 0;
+          m.n = Math.max(1, Math.min(m.n, max || 1)); count = max ? m.n : 0;
+          dyn.appendChild(max ? h('div', { style: 'display:flex;justify-content:center' }, stepper('amount to remove', String(m.n),
+            function () { m.n = Math.max(1, m.n - 1); paint(); }, function () { m.n = Math.min(max, m.n + 1); paint(); })) : h('p', { class: 'helper', style: 'text-align:center', text: 'Nothing to remove' }));
+        }
+        dyn.appendChild(h('div', { class: 'filters', style: 'flex-wrap:wrap;overflow:visible', role: 'group', 'aria-label': 'Reason' }, REASONS.map(function (r) {
+          return h('button', { type: 'button', class: 'fchip', 'aria-pressed': m.reason === r[0] ? 'true' : 'false', text: r[1], onclick: function () { m.reason = r[0]; paint(); } });
+        })));
+        dyn.appendChild(h('p', { class: 'helper', style: 'text-align:center', text: "Doesn't count as used." }));
+        dyn.appendChild(h('button', { type: 'button', class: 'btn primary', disabled: count < 1, text: 'Remove ' + count, onclick: function () {
+          var spec = lv ? { indexes: Object.keys(m.picked).filter(function (k) { return m.picked[k]; }).map(Number).sort(function (a, b) { return a - b; }), reason: m.reason } : { qty: m.n, reason: m.reason };
+          var r = window.Store.removeStock(id, spec);
+          UI.closeSheet();
+          UI.done(r, 'Removed ' + count + ' · ' + item.name);
+        } }));
+      }
+      paint();
+    }, { name: 'remove', focus: '.pk,.step-btn,.fchip', doneText: 'Cancel' });
+  };
+
+  /* ================= Pack picker (levels items) ================= */
+  // Stackable: lives beside UI.sheet so it can open on top of the log sheet.
+  function pickDefault(item) {
+    var best = -1;
+    item.levels.forEach(function (p, i) { if (p > 0 && (best < 0 || p < item.levels[best])) best = i; });
+    return best;
+  }
+  function packTag(item, i) { return item.levels.length > 1 ? ' #' + (i + 1) : ''; }
+  UI.openPicker = function (id) {
+    var item = find(window.Store.getState(), id);
+    if (!item || item.kind !== 'levels') return;
+    if (UI.picker) UI.closePicker(true);
+    var layer = document.getElementById('layer');
+    var scrim = h('div', { class: 'scrim picker-scrim', onclick: function () { UI.closePicker(); } });
+    var scroll = h('div', { class: 'scroll' });
+    var sheet = h('div', { class: 'sheet glass picker', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Use ' + item.name }, [
+      h('div', { class: 'grab' }),
+      h('div', { class: 'sh-head' }, [h('h2', { text: item.name }), h('button', { type: 'button', class: 'btn ghost', 'data-f': 'done', text: 'Done', onclick: function () { UI.closePicker(); } })]),
+      scroll]);
+    layer.appendChild(scrim); layer.appendChild(sheet);
+    UI.picker = { id: id, sel: pickDefault(item), scrim: scrim, sheet: sheet, scroll: scroll, opener: document.activeElement, title: sheet.querySelector('h2') };
+    document.body.classList.add('picking');
+    document.addEventListener('keydown', UI.onKey, true);
+    UI.refreshPicker(true);
+  };
+  UI.closePicker = function (quiet) {
+    var pk = UI.picker; if (!pk) return;
+    UI.picker = null;
+    pk.scrim.remove(); pk.sheet.remove();
+    document.body.classList.remove('picking');
+    if (!UI.sheet) document.removeEventListener('keydown', UI.onKey, true);
+    if (quiet) return;
+    var back = pk.opener && document.contains(pk.opener) ? pk.opener : (document.querySelector('#layer .sheet input,#layer .sheet button'));
+    if (back) { try { back.focus({ preventScroll: true }); } catch (e) {} }
+  };
+  UI.refreshPicker = function (first) {
+    var pk = UI.picker; if (!pk) return;
+    var item = find(window.Store.getState(), pk.id);
+    if (!item) { UI.closePicker(); return; }
+    var live = pk.sel != null && pk.sel >= 0 && item.levels[pk.sel] > 0;
+    if (!live) pk.sel = pickDefault(item);
+    var act = document.activeElement, keep = act && pk.sheet.contains(act) ? act.getAttribute('data-f') : null;
+    var top = pk.scroll.scrollTop, box = pk.scroll;
+    pk.title.textContent = item.name;
+    box.textContent = '';
+    if (!item.levels.length) {
+      box.appendChild(h('p', { class: 'empty-note', text: 'No ' + item.name + ' left' }));
+      var dn = pk.sheet.querySelector('[data-f=done]'); if (first && dn) dn.focus({ preventScroll: true });
+      return;
+    }
+    box.appendChild(h('p', { class: 'helper pk-sub', text: 'Pick the pack you used from' }));
+    var packs = h('div', { class: 'packs', role: 'group', 'aria-label': 'Packs' });
+    item.levels.forEach(function (pct, i) {
+      var on = i === pk.sel;
+      packs.appendChild(h('button', { type: 'button', class: 'pk', 'data-f': 'pk' + i, 'aria-label': 'Pack ' + (i + 1) + ', ' + pct + '%', 'aria-pressed': on ? 'true' : 'false', disabled: pct === 0,
+        onclick: function () { pk.sel = i; UI.refreshPicker(); } }, [
+        UI.bottle(pct, 'row'), h('span', { class: 'pc', text: pct + '%' }),
+        h('span', { class: 'st' + (pct === 0 ? ' empty' : ''), text: pct === 0 ? 'Empty' : on ? 'Selected' : '' })]));
+    });
+    box.appendChild(packs);
+    var none = pk.sel < 0;
+    if (none) box.appendChild(h('p', { class: 'helper', style: 'text-align:center', text: 'Every pack is empty' }));
+    box.appendChild(h('div', { class: 'btns' }, [
+      h('button', { type: 'button', class: 'btn primary', 'data-f': 'use', disabled: none, onclick: function () {
+        var cur = find(window.Store.getState(), pk.id); if (!cur || pk.sel < 0) return;
+        var i = pk.sel, nm = cur.name + packTag(cur, i), r = window.Store.useSome(pk.id, i);
+        if (r && r.ok !== false && r.finished) pk.sel = null;
+        UI.done(r, r && r.finished ? 'Finished · ' + nm : 'Used 10% · ' + nm + ' ' + (r && r.from) + '% → ' + (r && r.to) + '%'); } }, [UI.icon('minus', 22, '#2A1A1F'), 'Use 10%']),
+      h('button', { type: 'button', class: 'btn ghost', 'data-f': 'fin', disabled: none, onclick: function () {
+        var cur = find(window.Store.getState(), pk.id); if (!cur || pk.sel < 0) return;
+        var nm = cur.name + packTag(cur, pk.sel), r = window.Store.finishContainer(pk.id, pk.sel);
+        if (r && r.ok !== false) pk.sel = null;
+        UI.done(r, 'Finished · ' + nm); } }, 'Finished (whole pack)'),
+      h('button', { type: 'button', class: 'btn text', 'data-f': 'rm', text: 'Remove (not used)…', onclick: function () {
+        var sel = pk.sel, rid = pk.id; UI.closePicker(true); UI.openRemove(rid, typeof sel === 'number' && sel >= 0 ? sel : undefined); } })]));
+    pk.scroll.scrollTop = top;
+    var tgt = keep ? pk.sheet.querySelector('[data-f="' + keep + '"]') : null;
+    if (!tgt || tgt.disabled) tgt = first || keep ? pk.sheet.querySelector('[data-f=use]:not([disabled])') || pk.sheet.querySelector('[data-f=done]') : null;
+    if (tgt) { try { tgt.focus({ preventScroll: true }); } catch (e) {} }
+  };
+
+  UI.openLog = function () {
+    UI.openSheet('Log used', function (box) {
+      var qf = h('input', { type: 'search', class: 'field', placeholder: 'Search items', 'aria-label': 'Search items to log', autocomplete: 'off' });
+      qf.value = UI.logQ || '';
+      var dyn = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
+      qf.addEventListener('input', function () { UI.logQ = qf.value; UI.refreshLog(); });
+      box.appendChild(h('div', { class: 'search-field' }, [UI.icon('search', 22), qf]));
+      box.appendChild(dyn); UI.logDyn = dyn; UI.refreshLog();
+    }, { name: 'log', focus: 'input', onClose: function () { UI.logDyn = null; UI.logQ = ''; } });
+  };
+  UI.refreshLog = function () {
+    var dyn = UI.logDyn; if (!dyn) return;
+    var st = window.Store.getState(), sel = S(), q = UI.logQ || '';
+    var top = dyn.parentNode ? dyn.parentNode.scrollTop : 0;
+    dyn.textContent = '';
+    if (!q.trim()) {
+      var fr = sel.frequent(st, 4);
+      if (fr.length) {
+        dyn.appendChild(h('span', { class: 'sec-label', text: 'Frequent' }));
+        dyn.appendChild(h('div', { class: 'freq' }, fr.map(function (item) {
+          return h('button', { type: 'button', 'aria-label': (item.kind === 'levels' ? 'Use 10% of ' : 'Use one ') + item.name, onclick: function () { UI.use(item); } }, [h('span', { class: 'circ' }, UI.icon(window.Store.sel.iconKey(item), 28, '#1B2135')), h('span', { class: 'fn', text: item.name })]);
+        })));
+      }
+      dyn.appendChild(h('span', { class: 'sec-label', text: 'All items' }));
+    }
+    var rows = h('div', { class: 'rows' }), res = sel.search(st, q, 'all');
+    if (!res.length) rows.appendChild(h('p', { class: 'empty-note', text: 'No match.' }));
+    res.forEach(function (item) {
+      rows.appendChild(h('div', { class: 'row flat' }, [UI.badge(UI.itemIcon(item, 22), true),
+        h('span', { class: 'grow' }, [h('span', { class: 't1', text: item.name }), h('span', { class: 't2', text: sel.amountText(item) })]), UI.statusTag(item), UI.minusBtn(item)]));
+    });
+    dyn.appendChild(rows);
+    if (dyn.parentNode) dyn.parentNode.scrollTop = top;
+  };
+
+  UI.openAdd = function (preset) {
+    var m = { kind: 'levels', category: preset.category || 'Toiletries' }, err;
+    UI.openSheet('Add item', function (box) {
+      var nm = h('input', { type: 'text', class: 'field', id: 'a-name', maxlength: '40', placeholder: 'e.g. Face wash', autocomplete: 'off' });
+      var cat = h('select', { class: 'field', id: 'a-cat', onchange: function (e) { m.category = e.target.value; } }, CATS.map(function (c) { var o = h('option', { value: c, text: c }); if (c === m.category) o.selected = true; return o; }));
+      var unit = h('input', { type: 'text', class: 'field', id: 'a-unit', maxlength: '20', placeholder: 'Optional, e.g. packs' });
+      var amt = h('input', { type: 'number', class: 'field', id: 'a-amt', inputmode: 'numeric', min: '0', max: '999' });
+      var amtLbl = h('label', { class: 'lbl', for: 'a-amt' }), segEl = h('div', { class: 'seg flat', role: 'group', 'aria-label': 'Type' });
+      err = h('p', { class: 'helper', role: 'alert', style: 'color:#FFB4BA;min-height:0' });
+      function paint() {
+        segEl.textContent = '';
+        [['levels', 'Bottles / packs (%)'], ['count', 'Count (pieces)']].forEach(function (k) {
+          segEl.appendChild(h('button', { type: 'button', 'aria-pressed': m.kind === k[0] ? 'true' : 'false', text: k[1], onclick: function () { m.kind = k[0]; amt.value = m.kind === 'levels' ? '1' : ''; paint(); } }));
+        });
+        amtLbl.textContent = m.kind === 'levels' ? 'How many full ones' : 'On hand (leave blank if not counted yet)';
+        amt.placeholder = m.kind === 'levels' ? '1' : 'Not counted yet';
+      }
+      amt.value = '1'; paint();
+      function lab(t, f, el) { return h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [typeof t === 'string' ? h('label', { class: 'lbl', for: f, style: 'font-weight:700', text: t }) : t, el]); }
+      UI.append(box, [lab('Name', 'a-name', nm), segEl, lab('Category', 'a-cat', cat), lab('Unit', 'a-unit', unit), lab(amtLbl, 'a-amt', amt), err,
+        h('button', { type: 'button', class: 'btn primary', text: 'Add', onclick: function () {
+          var name = nm.value.trim(); if (!name) { err.textContent = 'Give it a name first.'; nm.focus(); return; }
+          var cnt = amt.value.trim() === '' ? null : parseInt(amt.value, 10);
+          if (m.kind === 'levels') cnt = cnt == null || isNaN(cnt) ? 1 : Math.max(1, Math.min(20, cnt)); else if (cnt != null && (isNaN(cnt) || cnt < 0)) cnt = null;
+          var r = window.Store.addItem({ name: name, kind: m.kind, category: m.category, unit: unit.value.trim(), count: cnt });
+          if (!r || r.ok === false) { err.textContent = (r && r.message) || 'Could not add that.'; return; }
+          UI.closeSheet(); UI.toast('Added · ' + name); UI.go('#/item/' + encodeURIComponent(r.id)); } })]);
+    }, { name: 'add', focus: '#a-name', doneText: 'Cancel' });
+  };
+})();
