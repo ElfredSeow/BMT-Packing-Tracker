@@ -1,0 +1,370 @@
+{
+ "title": "BMT Pack & Stock",
+ "items": [
+  {
+   "id": "lakeside-wipes",
+   "name": "Lakeside Wet Wipes",
+   "category": "Remedies",
+   "kind": "levels",
+   "levels": [
+    30,
+    45,
+    100
+   ],
+   "qty": null,
+   "used": 1,
+   "unit": "",
+   "lowAt": 25,
+   "note": "",
+   "order": 1,
+   "refillable": false,
+   "updatedAt": "2026-11-06T07:06:02.967Z"
+  },
+  {
+   "id": "pocket-tissue",
+   "name": "Pocket Tissue",
+   "category": "Toiletries",
+   "kind": "levels",
+   "levels": [
+    100,
+    85,
+    90,
+    100
+   ],
+   "qty": null,
+   "used": 0,
+   "unit": "",
+   "lowAt": 25,
+   "note": "",
+   "order": 2,
+   "refillable": false,
+   "updatedAt": "2026-10-23T05:26:47.139Z"
+  },
+  {
+   "id": "minty-toothpaste",
+   "name": "Minty Toothpaste",
+   "category": "Toiletries",
+   "kind": "levels",
+   "levels": [
+    50,
+    100
+   ],
+   "qty": null,
+   "used": 1,
+   "unit": "",
+   "lowAt": 25,
+   "note": "1 tube finished, spare in use",
+   "order": 3,
+   "refillable": false,
+   "updatedAt": "2026-10-23T05:27:11.050Z"
+  },
+  {
+   "id": "cooling-gel",
+   "name": "Cooling Gel",
+   "category": "Skincare",
+   "kind": "levels",
+   "levels": [
+    60
+   ],
+   "qty": null,
+   "used": 0,
+   "unit": "",
+   "lowAt": 25,
+   "note": "",
+   "order": 4,
+   "refillable": false,
+   "updatedAt": "2026-10-22T06:00:00.000Z"
+  },
+  {
+   "id": "grey-socks",
+   "name": "Grey Socks",
+   "category": "Clothing",
+   "kind": "count",
+   "levels": [],
+   "qty": 2,
+   "used": 0,
+   "unit": "",
+   "lowAt": 3,
+   "note": "",
+   "order": 5,
+   "refillable": false,
+   "updatedAt": "2026-11-12T03:00:00.000Z"
+  },
+  {
+   "id": "choco-milk",
+   "name": "Choco Milk",
+   "category": "Food",
+   "kind": "count",
+   "levels": [],
+   "qty": 10,
+   "used": 0,
+   "unit": "Bottles",
+   "lowAt": 5,
+   "note": "",
+   "order": 6,
+   "refillable": false,
+   "updatedAt": "2026-11-13T01:56:06.556Z"
+  },
+  {
+   "id": "field-cap",
+   "name": "Field Cap",
+   "category": "Clothing",
+   "kind": "count",
+   "levels": [],
+   "qty": 1,
+   "used": 0,
+   "unit": "pcs",
+   "lowAt": 1,
+   "note": "",
+   "order": 7,
+   "refillable": false,
+   "updatedAt": "2026-11-10T01:00:00.000Z"
+  },
+  {
+   "id": "duct-tape",
+   "name": "Duct Tape",
+   "category": "Supplies",
+   "kind": "count",
+   "levels": [],
+   "qty": null,
+   "used": 0,
+   "unit": "",
+   "lowAt": 2,
+   "note": "",
+   "order": 8,
+   "refillable": false,
+   "updatedAt": "2026-11-10T01:05:00.000Z"
+  }
+ ],
+ "log": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "itemId": "pocket-tissue",
+   "itemName": "Pocket Tissue",
+   "text": "Pocket Tissue new container added (100%)",
+   "at": "2026-11-14T08:00:00.100Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "itemId": "minty-toothpaste",
+   "itemName": "Minty Toothpaste",
+   "text": "Minty Toothpaste restocked +1",
+   "at": "2026-11-14T06:30:00.000Z",
+   "kind": "restock",
+   "amount": 1
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "itemId": "pocket-tissue",
+   "itemName": "Pocket Tissue",
+   "text": "Pocket Tissue new container added (100%)",
+   "at": "2026-11-14T06:00:00.200Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000004",
+   "itemId": "grey-socks",
+   "itemName": "Grey Socks",
+   "text": "Grey Socks on hand 5 → 2",
+   "at": "2026-11-14T04:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "itemId": "pocket-tissue",
+   "itemName": "Pocket Tissue",
+   "text": "Pocket Tissue #4 finished (was 40%)",
+   "at": "2026-11-14T03:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000006",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes #1 finished (was 100%)",
+   "at": "2026-11-14T02:11:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes #1 finished (was 0%)",
+   "at": "2026-11-14T02:10:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000008",
+   "itemId": "choco-milk",
+   "itemName": "Choco Milk",
+   "text": "Choco Milk used 3 · on hand 13 → 10 bottles",
+   "at": "2026-11-13T04:00:00.000Z",
+   "kind": "used",
+   "amount": 3
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "itemId": "choco-milk",
+   "itemName": "Choco Milk",
+   "text": "Choco Milk used 1",
+   "at": "2026-11-12T05:00:00.000Z",
+   "kind": "used",
+   "amount": 1
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000010",
+   "itemId": "minty-toothpaste",
+   "itemName": "Minty Toothpaste",
+   "text": "Minty Toothpaste used 1",
+   "at": "2026-11-12T04:30:00.000Z",
+   "kind": "used",
+   "amount": 1
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "itemId": "cooling-gel",
+   "itemName": "Cooling Gel",
+   "text": "Cooling Gel finished (was 20%)",
+   "at": "2026-11-12T04:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000012",
+   "itemId": "grey-socks",
+   "itemName": "Grey Socks",
+   "text": "Grey Socks: 2 washed, 1 clean now",
+   "at": "2026-11-12T03:00:00.000Z",
+   "kind": "wash",
+   "amount": 2
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "itemId": "grey-socks",
+   "itemName": "Grey Socks",
+   "text": "Grey Socks: 3 washed, 1 clean now",
+   "at": "2026-11-12T02:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000014",
+   "itemId": "field-cap",
+   "itemName": "Field Cap",
+   "text": "Renamed Cap to Field Cap",
+   "at": "2026-11-11T05:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "itemId": "old-item",
+   "itemName": "Old Item",
+   "text": "Deleted Old Item",
+   "at": "2026-11-11T04:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000016",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes edited",
+   "at": "2026-11-11T03:00:00.000Z",
+   "kind": "edit",
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "itemId": "choco-milk",
+   "itemName": "Choco Milk",
+   "text": "Choco Milk restocked +12",
+   "at": "2026-11-10T03:00:00.000Z",
+   "kind": "restock",
+   "amount": 12
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000018",
+   "itemId": "duct-tape",
+   "itemName": "Duct Tape",
+   "text": "Added Duct Tape",
+   "at": "2026-11-10T01:05:00.000Z",
+   "kind": "add",
+   "amount": 6
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "itemId": "field-cap",
+   "itemName": "Field Cap",
+   "text": "Added Field Cap",
+   "at": "2026-11-10T01:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000020",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes new container added (100%)",
+   "at": "2026-11-10T00:30:00.300Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000021",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes new container added (100%)",
+   "at": "2026-11-10T00:30:00.200Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000022",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes new container added (100%)",
+   "at": "2026-11-10T00:30:00.100Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "itemId": "lakeside-wipes",
+   "itemName": "Lakeside Wet Wipes",
+   "text": "Lakeside Wet Wipes used 1",
+   "at": "2026-09-22T03:00:00.000Z",
+   "kind": "used",
+   "amount": 1
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000024",
+   "itemId": "choco-milk",
+   "itemName": "Choco Milk",
+   "text": "Choco Milk on hand 14 → 13 bottles",
+   "at": "2026-09-21T03:00:00.000Z",
+   "kind": null,
+   "amount": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "itemId": "pocket-tissue",
+   "itemName": "Pocket Tissue",
+   "text": "Pocket Tissue #1 finished (was 60%)",
+   "at": "2026-09-20T03:00:00.000Z",
+   "kind": null,
+   "amount": null
+  }
+ ],
+ "notes": [],
+ "homeList": [],
+ "bookoutAt": null,
+ "bookinAt": null
+}

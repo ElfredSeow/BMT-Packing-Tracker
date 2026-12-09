@@ -1,1 +1,20 @@
-{"name":"bmt-inventory-tracker","private":true,"scripts":{"test":"node --test tests/*.test.mjs"}}
+{
+  "name": "bmt-packing-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unofficial BMT packing list and offline stock tracker",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "cap:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/local-notifications": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "@fontsource/nunito": "^5.3.1"
+  }
+}

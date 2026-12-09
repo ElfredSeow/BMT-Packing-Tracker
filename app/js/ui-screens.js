@@ -1,4 +1,4 @@
-/* Tekong Stockpile v2 - screens. Each screen fn(state, route) returns an element (or null = go home). */
+/* BMT Pack & Stock - screens. Each screen fn(state, route) returns an element (or null = go home). */
 (function () {
   'use strict';
   var UI = window.UI, h = UI.h;
@@ -36,12 +36,15 @@
   UI.screens.home = function (st) {
     var sel = S(), t = sel.today(st), root = h('div', { class: 'screen' });
     root.appendChild(UI.lake(true, [
-      UI.syncChip(st.sync),
+      weekText(st) ? h('span', { class: 'chip-top glass left2', text: weekText(st) }) : null,
+      h('button', { type: 'button', class: 'round-btn glass gear', 'aria-label': 'Settings', onclick: function () { UI.go('#/settings'); } }, UI.icon('gear', 24)),
       h('span', { class: 'date', text: t.label || sel.dayLabel(sel.dayKey(new Date())) }),
       UI.headline('Used today')]));
     var body = h('div', { class: 'body' });
     var tiles = h('div', { class: 'used-row' });
-    if (!t.used.length) {
+    if (!st.items.length) {
+      body.appendChild(emptyStockCard());
+    } else if (!t.used.length) {
       body.appendChild(h('div', { class: 'used-empty warm' }, [h('b', { text: 'Nothing used yet today' }), h('span', { text: 'Tap the − button to log what you use.' })]));
     } else {
       t.used.slice(0, 2).forEach(function (u) {
@@ -71,15 +74,16 @@
         h('span', { class: 't', text: '· ' + first.name + ' · ' + sel.amountText(first) + (t.low.length > 1 ? ' +' + (t.low.length - 1) + ' more' : '') }), UI.icon('chevron', 22, '#fff')]));
     }
     body.appendChild(bookoutCard(st));
-    body.appendChild(h('span', { class: 'sec-label', style: 'margin-top:2px', text: 'Your kit · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
+    if (st.items.length) body.appendChild(h('span', { class: 'sec-label', style: 'margin-top:2px', text: 'Your kit · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
     var kit = h('div', { class: 'kit' });
-    sel.categories(st).forEach(function (c) {
+    if (!st.items.length) kit = null;
+    if (kit) sel.categories(st).forEach(function (c) {
       kit.appendChild(h('a', { class: 'cat-tile glass', href: '#/cat/' + encodeURIComponent(c.name) }, [
         UI.badge(UI.icon(c.name, 22, '#F4F3FA'), true),
         c.lowCount ? h('span', { class: 'tag lowtag', text: c.lowCount + ' low' }) : null,
         h('span', { style: 'display:flex;flex-direction:column' }, [h('span', { class: 'nm', text: c.name }), h('span', { class: 'ct', text: c.count + ' ' + UI.plural(c.count, 'item') })])]));
     });
-    body.appendChild(kit);
+    if (kit) body.appendChild(kit);
     root.appendChild(body);
     return root;
   };
@@ -168,7 +172,7 @@
       UI.headline(cat),
       h('button', { type: 'button', class: 'round-btn glass addtop', 'aria-label': 'Add item to ' + cat, onclick: function () { UI.openAdd({ category: cat }); } }, UI.icon('plus', 24))]));
     var body = h('div', { class: 'body pull' });
-    if (!items.length) body.appendChild(h('p', { class: 'empty-note', text: 'Nothing here yet. Tap + to add an item.' }));
+    if (!items.length) body.appendChild(emptyStockCard());
     var openId = UI.expanded[cat] === undefined ? (items[0] && items[0].id) : UI.expanded[cat];
     var grid = h('div', { class: 'grid' });
     items.forEach(function (item) {
@@ -369,7 +373,7 @@
   }
   UI.screens.bookout = function (st) {
     var sel = S(), t = sel.trip(st, Date.now()), root = h('div', { class: 'screen' });
-    root.appendChild(UI.lake(false, [UI.backBtn(), UI.syncChip(st.sync), UI.headline('Book out')]));
+    root.appendChild(UI.lake(false, [UI.backBtn(), UI.headline('Book out')]));
     var body = h('div', { class: 'body pull' });
     if (!t) {
       body.appendChild(h('div', { class: 'card glass' }, [h('b', { text: 'No book out set' }), h('span', { class: 'helper', style: 'padding:0', text: 'Set a date to get a countdown and a list of what to sort at home.' }),
@@ -466,17 +470,221 @@
     return root;
   };
 
-  /* ================= Settings ================= */
-  UI.screens.settings = function (st) {
+  /* ================= shared bits ================= */
+  var VERSION = 'v1.0.0';
+  function today() { try { return S().dayKey(Date.now()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function notifyOk(fn) { return !!(window.Notify && typeof window.Notify[fn] === 'function'); }
+  function notifyCall(fn, arg) {
+    if (!notifyOk(fn)) return Promise.resolve('unavailable');
+    try { return Promise.resolve(window.Notify[fn](arg)).catch(function () { return 'unavailable'; }); } catch (e) { return Promise.resolve('unavailable'); }
+  }
+  function permText(r) {
+    if (r === 'granted') return 'Reminders are allowed.';
+    if (r === 'denied') return 'Reminders are blocked. You can turn them on in your phone settings.';
+    return 'Reminders work in the Android app. In a browser, they stay off.';
+  }
+  function emptyStockCard() {
+    return h('div', { class: 'card glass empty-card' }, [UI.badge(UI.icon('pack', 24, '#F4F3FA')),
+      h('b', { text: 'Your stock is empty' }),
+      h('span', { class: 'helper', style: 'padding:0', text: 'Pack your bag first, then move packed items into your stock.' }),
+      h('a', { class: 'btn primary', href: '#/pack', text: 'Go to Pack' })]);
+  }
+  function weekText(st) {
+    if (!st.profile || !st.profile.enlistDate) return '';
+    var w = S().week(st);
+    if (!w) return '';
+    if (w.started) return 'Week ' + w.week + ' of BMT';
+    if (w.daysToGo == null) return '';
+    if (w.daysToGo <= 0) return 'Enlistment day';
+    return w.daysToGo + ' ' + UI.plural(w.daysToGo, 'day') + ' to enlistment';
+  }
+  function labelled(text, id, el) { return h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [h('label', { class: 'lbl', for: id, style: 'font-weight:700', text: text }), el]); }
+  function timeField(key, id, val, onChange) {
+    var f = UI.field(key, { type: 'time', id: id, 'aria-label': 'Reminder time' }, val);
+    f.addEventListener('change', function () { delete UI.drafts[key]; onChange(f.value); });
+    return f;
+  }
+
+  /* ================= Welcome ================= */
+  UI.wel = { on: true, perm: null, busy: false };
+  UI.screens.welcome = function (st) {
+    var w = UI.wel, P = window.PACKLIST || {};
     var root = h('div', { class: 'screen' });
-    root.appendChild(UI.lake(false, [UI.syncChip(st.sync), UI.headline('Settings')]));
+    root.appendChild(UI.lake(false, [UI.headline('BMT Pack & Stock')]));
     var body = h('div', { class: 'body pull' });
-    var sy = st.sync || {}, status = sy.status === 'off' ? 'Offline' : sy.status === 'busy' ? 'Syncing…' : 'Synced';
     body.appendChild(h('div', { class: 'card glass' }, [
-      h('div', { class: 'syncline' }, [h('span', { text: 'Status' }), h('span', { text: status })]),
-      h('div', { class: 'syncline' }, [h('span', { text: 'Waiting to send' }), h('span', { text: String(sy.pending || 0) })]),
-      h('div', { class: 'syncline' }, [h('span', { text: 'Last synced' }), h('span', { text: sy.lastSyncedAt ? UI.clockTime(sy.lastSyncedAt) : 'Not yet' })]),
-      h('button', { type: 'button', class: 'btn ghost', text: 'Sync now', onclick: function () { window.Store.syncNow(); UI.toast('Syncing…'); } })]));
+      h('b', { style: 'font-size:18px', text: 'Your BMT packing list and stock tracker. Works offline.' }),
+      h('span', { class: 'helper', style: 'padding:0', text: P.disclaimer || '' })]));
+    var df = UI.field('wel:date', { type: 'date', id: 'w-date', 'aria-label': 'Enlistment date' }, '');
+    body.appendChild(h('div', { class: 'set-card glass' }, [
+      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'w-date', text: 'Enlistment date (optional)' }), df,
+        h('span', { class: 'sub', text: 'Shows how many days to go, then which week of BMT you are in.' })])]));
+    var tf = UI.field('wel:time', { type: 'time', id: 'w-time', 'aria-label': 'Reminder time' }, '22:00');
+    var perm = h('div', { class: 'set-row col' }, [
+      h('button', { type: 'button', class: 'btn ghost', disabled: w.busy, onclick: function () {
+        w.busy = true; rerender();
+        notifyCall('requestPermission').then(function (r) { w.busy = false; w.perm = r || 'unavailable'; rerender(); }); } }, [UI.icon('bell', 20), 'Allow notifications']),
+      w.perm ? h('span', { class: 'sub', role: 'status', text: permText(w.perm) }) : null]);
+    body.appendChild(h('div', { class: 'set-card glass' }, [
+      h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Nightly stock check' }), h('span', { class: 'sub', text: 'A reminder before lights out' })]),
+        UI.sw('Nightly stock check', w.on, function (v) { w.on = v; rerender(); })]),
+      w.on ? h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'w-time', text: 'Reminder time' }), tf]) : null,
+      perm]));
+    body.appendChild(h('button', { type: 'button', class: 'btn primary big', text: 'Start packing', onclick: function () {
+      var d = (UI.drafts['wel:date'] || '').trim(), t = (UI.drafts['wel:time'] || '22:00') || '22:00';
+      var r = window.Store.setProfile({ enlistDate: d || null, reminderOn: !!w.on, reminderTime: t, onboarded: true });
+      if (r && r.ok === false) { UI.toast(r.message || 'Could not save'); return; }
+      delete UI.drafts['wel:date']; delete UI.drafts['wel:time'];
+      if (notifyOk('reschedule')) { try { window.Notify.reschedule(); } catch (e) {} }
+      UI.go('#/pack'); rerender();
+    } }));
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Pack ================= */
+  UI.packFilter = 'all';
+  var FILTERS = [['all', 'All'], ['buy', 'To buy'], ['packed', 'Packed'], ['skip', 'Skipped']];
+  var STAT = [['packed', 'Packed'], ['buy', 'Buy'], ['skip', 'Skip']];
+  function packRow(it) {
+    var row = h('div', { class: 'pi flat st-' + it.status }, [
+      h('div', { class: 'pi-top' }, [
+        h('div', { class: 'grow' }, [h('span', { class: 'pi-nm', text: it.name }),
+          h('span', { class: 'pi-meta' }, [it.qty ? h('span', { class: 'tag', text: /^\d+$/.test(it.qty) ? 'Bring ' + it.qty : it.qty }) : null, it.custom ? h('span', { class: 'tag', text: 'Mine' }) : null,
+            it.moved ? h('span', { class: 'tag new', text: 'In your stock' }) : (it.hasStock ? h('span', { class: 'tag', text: 'Tracked as stock' }) : null)])]),
+        h('button', { type: 'button', class: 'note-del', 'aria-label': (it.custom ? 'Remove ' : 'Hide ') + it.name, onclick: function () {
+          UI.done(window.Store.hidePackItem(it.id), (it.custom ? 'Removed · ' : 'Hidden · ') + it.name); } }, UI.icon(it.custom ? 'trash' : 'eyeoff', 20))]),
+      it.tip ? h('p', { class: 'pi-tip', text: it.tip }) : null,
+      h('div', { class: 'pi-chips', role: 'group', 'aria-label': 'Status for ' + it.name }, STAT.map(function (s) {
+        return h('button', { type: 'button', class: 'pst ' + s[0], 'aria-pressed': it.status === s[0] ? 'true' : 'false', onclick: function () {
+          UI.done(window.Store.setPackStatus(it.id, s[0])); } }, [it.status === s[0] && s[0] === 'packed' ? UI.icon('check', 16, 'currentColor') : null, s[1]]);
+      }))]);
+    return row;
+  }
+  function leaveCard(it) {
+    return h('div', { class: 'pi flat info' }, [h('span', { class: 'pi-nm', text: it.name }), it.tip ? h('p', { class: 'pi-tip', text: it.tip }) : null]);
+  }
+  UI.openAddPack = function () {
+    var P = window.PACKLIST || { groups: [] }, m = { track: false, kind: 'count', group: 'recommend', category: CATS[0] };
+    UI.openSheet('Add my own item', function (box) {
+      var nm = h('input', { type: 'text', class: 'field', id: 'p-name', maxlength: '40', placeholder: 'e.g. Reading book', autocomplete: 'off' });
+      var qty = h('input', { type: 'text', class: 'field', id: 'p-qty', maxlength: '20', placeholder: 'e.g. 2', autocomplete: 'off' });
+      var grp = h('select', { class: 'field', id: 'p-grp', onchange: function (e) { m.group = e.target.value; } },
+        P.groups.filter(function (g) { return g.key !== 'leave'; }).map(function (g) { var o = h('option', { value: g.key, text: g.label }); if (g.key === m.group) o.selected = true; return o; }));
+      var err = h('p', { class: 'helper', role: 'alert', style: 'color:#FFB4BA;min-height:0' });
+      var dyn = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
+      function paint() {
+        dyn.textContent = '';
+        dyn.appendChild(h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Track it as stock' }), h('span', { class: 'sub', text: 'Lets you log when you use it' })]),
+          UI.sw('Track it as stock', m.track, function (v) { m.track = v; paint(); })]));
+        if (!m.track) return;
+        var cat = h('select', { class: 'field', id: 'p-cat', onchange: function (e) { m.category = e.target.value; } }, CATS.map(function (c) { var o = h('option', { value: c, text: c }); if (c === m.category) o.selected = true; return o; }));
+        var seg = h('div', { class: 'seg flat', role: 'group', 'aria-label': 'How to track it' });
+        [['count', 'Count'], ['levels', 'Percent (%)']].forEach(function (k) {
+          seg.appendChild(h('button', { type: 'button', 'aria-pressed': m.kind === k[0] ? 'true' : 'false', text: k[1], onclick: function () { m.kind = k[0]; paint(); } }));
+        });
+        UI.append(dyn, [labelled('Category', 'p-cat', cat), seg,
+          h('p', { class: 'helper', style: 'padding:0', text: m.kind === 'levels' ? 'For bottles, tubes and packs. You tap to use 10% at a time.' : 'For things you count, like pairs or pieces.' })]);
+      }
+      paint();
+      UI.append(box, [labelled('Name', 'p-name', nm), labelled('How many', 'p-qty', qty), labelled('Group', 'p-grp', grp), dyn, err,
+        h('button', { type: 'button', class: 'btn primary', text: 'Add to my list', onclick: function () {
+          var name = nm.value.trim(); if (!name) { err.textContent = 'Give it a name first.'; nm.focus(); return; }
+          var q = qty.value.trim(), n = parseInt(q, 10);
+          var spec = { name: name, qty: q || '1', group: m.group, category: m.track ? m.category : null, kind: m.track ? m.kind : null, unit: '', count: m.track ? (isNaN(n) || n < 1 ? 1 : n) : null };
+          var r = window.Store.addPackItem(spec);
+          if (!r || r.ok === false) { err.textContent = (r && r.message) || 'Could not add that.'; return; }
+          UI.closeSheet(); UI.toast('Added · ' + name); } })]);
+    }, { name: 'addpack', focus: '#p-name', doneText: 'Cancel' });
+  };
+  UI.screens.pack = function (st) {
+    var P = S().packing(st), c = P.counts, I = (window.PACKLIST || {}), f = UI.packFilter;
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.headline('Pack')]));
+    var body = h('div', { class: 'body pull' });
+    var pct = c.total ? Math.round(100 * c.packed / c.total) : 0;
+    var extra = [c.buy ? c.buy + ' to buy' : null, c.skip ? c.skip + ' skipped' : null].filter(Boolean).join(' · ');
+    body.appendChild(h('div', { class: 'card glass pack-prog' }, [
+      h('div', { class: 'pp-top' }, [h('span', { class: 'bo-big', style: 'font-size:36px', text: String(c.packed) }), h('span', { class: 'bo-sub', style: 'font-size:16px', text: 'of ' + c.total + ' packed' })]),
+      h('span', { class: 'bo-line', role: 'img', 'aria-label': c.packed + ' of ' + c.total + ' packed' }, h('span', { style: 'width:' + pct + '%' })),
+      extra ? h('span', { class: 'bo-sub', text: extra }) : null]));
+    var counts = { all: c.total, buy: c.buy, packed: c.packed, skip: c.skip };
+    body.appendChild(h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter list' }, FILTERS.map(function (x) {
+      return h('button', { type: 'button', class: 'fchip', 'aria-pressed': f === x[0] ? 'true' : 'false', onclick: function () { UI.packFilter = x[0]; rerender(); } },
+        [x[1], h('span', { style: 'opacity:.8', text: String(counts[x[0]]) })]);
+    })));
+    var shown = 0;
+    P.groups.forEach(function (g) {
+      var leave = g.key === 'leave';
+      if (leave && f !== 'all') return;
+      var items = g.items.filter(function (it) { return leave || f === 'all' || it.status === f; });
+      if (!items.length) return;
+      shown += items.length;
+      body.appendChild(h('div', { class: 'pg-head' }, [h('span', { class: 'sec-label', text: g.label }), g.hint ? h('span', { class: 'helper', style: 'padding:0', text: g.hint }) : null]));
+      body.appendChild(h('div', { class: 'rows' }, items.map(leave ? leaveCard : packRow)));
+    });
+    if (!shown) body.appendChild(h('p', { class: 'empty-note', text: f === 'buy' ? 'Nothing to buy yet. Tap Buy on an item to add it here.' : f === 'packed' ? 'Nothing packed yet.' : f === 'skip' ? 'Nothing skipped.' : 'Nothing to show.' }));
+    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: UI.openAddPack }, [UI.icon('plus', 20), 'Add my own item']));
+    if (I.issued) {
+      body.appendChild(h('div', { class: 'card glass' }, [h('b', { style: 'font-size:16px', text: I.issued.title }), h('span', { class: 'helper', style: 'padding:0', text: I.issued.text }),
+        h('a', { class: 'btn ghost', style: 'align-self:flex-start', href: I.issued.url, target: '_blank', rel: 'noopener noreferrer' }, [UI.icon('link', 20), 'See the SAF list'])]));
+    }
+    if (I.disclaimer) body.appendChild(h('p', { class: 'foot', text: I.disclaimer }));
+    body.appendChild(h('button', { type: 'button', class: 'btn danger', style: 'align-self:flex-start', text: 'Reset list', onclick: function () {
+      UI.confirm('Reset list?', 'This puts every item back to not packed and removes the items you added. Your stock is not changed.', 'Reset list', function () {
+        UI.done(window.Store.resetPacking(), 'List reset'); }, true); } }));
+    if (P.toMove > 0) {
+      body.appendChild(h('div', { class: 'move-bar' }, h('button', { type: 'button', class: 'btn primary big', onclick: function () {
+        var r = window.Store.movePackedToStock(); UI.done(r, (r && r.message) || 'Moved into your stock'); } },
+        [UI.icon('download', 22, '#2A1A1F'), 'Move ' + P.toMove + ' packed ' + UI.plural(P.toMove, 'item') + ' into my stock'])));
+    }
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Settings ================= */
+  function saveFile(name, text) {
+    var blob = new Blob([text], { type: 'application/json' }), url = URL.createObjectURL(blob);
+    var a = h('a', { href: url, download: name, style: 'display:none' });
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 1000);
+  }
+  function backupName() { return 'bmt-pack-backup-' + today() + '.json'; }
+  UI.screens.settings = function (st) {
+    var pr = st.profile || {};
+    var root = h('div', { class: 'screen' });
+    root.appendChild(UI.lake(false, [UI.backBtn(), UI.headline('Settings')]));
+    var body = h('div', { class: 'body pull' });
+    function setP(patch, msg) {
+      var r = window.Store.setProfile(patch);
+      if (r && r.ok === false) { UI.toast(r.message || 'Could not save'); return; }
+      if (notifyOk('reschedule')) { try { window.Notify.reschedule(); } catch (e) {} }
+      if (msg) UI.toast(msg);
+    }
+    // reminders
+    if (UI.notifStatus === undefined && !UI.notifBusy) {
+      UI.notifBusy = true;
+      notifyCall('status').then(function (r) { UI.notifBusy = false; UI.notifStatus = r || 'unavailable'; if (UI.parse().name === 'settings') rerender(); });
+    }
+    var ns = UI.notifStatus, nsText = ns === undefined ? 'Checking…' : ns === 'granted' ? 'On' : ns === 'denied' ? 'Blocked' : 'Not in this browser';
+    body.appendChild(h('span', { class: 'sec-label', text: 'Reminders' }));
+    body.appendChild(h('div', { class: 'set-card glass' }, [
+      h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Nightly stock check' }), h('span', { class: 'sub', text: 'A reminder before lights out' })]),
+        UI.sw('Nightly stock check', !!pr.reminderOn, function (v) { setP({ reminderOn: v }); })]),
+      pr.reminderOn ? h('div', { class: 'set-row' }, [h('label', { class: 'lbl', for: 's-time', text: 'Time' }),
+        h('div', { style: 'width:140px' }, timeField('settings:time', 's-time', pr.reminderTime || '22:00', function (v) { if (v) setP({ reminderTime: v }, 'Reminder time saved'); }))]) : null,
+      h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Notifications' }), h('span', { class: 'sub', text: nsText })]),
+        ns === 'granted' ? null : h('button', { type: 'button', class: 'btn ghost', text: 'Allow', onclick: function () {
+          notifyCall('requestPermission').then(function (r) { UI.notifStatus = r || 'unavailable'; UI.toast(permText(r)); rerender(); }); } })]),
+      h('div', { class: 'set-row col' }, [h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+        if (!notifyOk('test')) { UI.toast(permText('unavailable')); return; }
+        notifyCall('test').then(function (r) { if (r === 'unavailable') UI.toast(permText('unavailable')); else UI.toast('Test reminder coming in 5 seconds'); }); } }, [UI.icon('bell', 20), 'Send a test reminder'])])]));
+    // enlistment
+    var ef = UI.field('settings:enlist', { type: 'date', id: 's-enlist', 'aria-label': 'Enlistment date' }, pr.enlistDate || '');
+    ef.addEventListener('change', function () { delete UI.drafts['settings:enlist']; setP({ enlistDate: ef.value || null }, 'Saved'); });
+    body.appendChild(h('span', { class: 'sec-label', text: 'BMT' }));
+    body.appendChild(h('div', { class: 'set-card glass' }, [h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 's-enlist', text: 'Enlistment date' }), ef,
+      h('span', { class: 'sub', text: weekText(st) || 'Optional. Shows your BMT week on Home.' })])]));
     var trip = S().trip(st, Date.now());
     body.appendChild(h('a', { class: 'link-card glass', href: '#/bookout' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
       h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Book out' }), h('span', { class: 'sub', text: trip ? trip.label : 'Countdown and home list' })]), UI.icon('chevron', 22)]));
@@ -493,7 +701,43 @@
       h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Reduce glass effects' }), h('span', { class: 'sub', text: 'Solid panels, easier on older phones' })]),
         UI.sw('Reduce glass effects', UI.prefs.reduce, function (v) { UI.prefs.reduce = v; UI.savePrefs(); UI.applyPrefs(); rerender(); })])]));
     body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: '+ Add item', onclick: function () { UI.openAdd({}); } }));
-    body.appendChild(h('p', { class: 'foot', text: 'Tekong Stockpile v2 · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
+    // backup
+    var fileIn = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', 'aria-label': 'Choose a backup file', onchange: function () {
+      var file = fileIn.files && fileIn.files[0]; if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        fileIn.value = '';
+        UI.confirm('Restore this backup?', 'This replaces everything in the app with the backup: your list, your stock and your settings.', 'Restore', function () {
+          var r = window.Store.importBackup(String(rd.result || ''));
+          if (UI.done(r, 'Backup restored')) { if (notifyOk('reschedule')) { try { window.Notify.reschedule(); } catch (e) {} } }
+        });
+      };
+      rd.onerror = function () { UI.toast('Could not read that file'); };
+      rd.readAsText(file);
+    } });
+    var backBtns = [
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+        var txt = window.Store.exportBackup(); saveFile(backupName(), txt); UI.toast('Backup saved to your downloads'); } }, [UI.icon('download', 20), 'Download backup']),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { fileIn.click(); } }, [UI.icon('upload', 20), 'Restore from backup'])];
+    var canShare = false;
+    try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (e) {}
+    if (canShare) backBtns.splice(1, 0, h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+      var file = new File([window.Store.exportBackup()], backupName(), { type: 'application/json' });
+      navigator.share({ files: [file], title: 'BMT Pack & Stock backup' }).catch(function () {}); } }, [UI.icon('share', 20), 'Share backup']));
+    body.appendChild(h('span', { class: 'sec-label', text: 'Backup' }));
+    body.appendChild(h('div', { class: 'card glass' }, [h('span', { class: 'helper', style: 'padding:0', text: 'Your data stays on this phone. Save a backup file to keep a copy.' }),
+      h('div', { class: 'btn-col' }, backBtns), fileIn]));
+    // about
+    body.appendChild(h('span', { class: 'sec-label', text: 'About' }));
+    body.appendChild(h('div', { class: 'card glass' }, [
+      h('div', { class: 'syncline' }, [h('span', { text: 'BMT Pack & Stock' }), h('span', { text: VERSION })]),
+      h('span', { class: 'helper', style: 'padding:0', text: (window.PACKLIST && window.PACKLIST.disclaimer) || '' })]));
+    body.appendChild(h('button', { type: 'button', class: 'btn danger', style: 'align-self:flex-start', text: 'Reset everything', onclick: function () {
+      UI.confirm('Reset everything?', 'This deletes your list, your stock, your notes and your settings from this phone. Download a backup first if you want to keep a copy.', 'Delete everything', function () {
+        var pc = Promise.resolve();
+        if (notifyOk('cancelAll')) { try { pc = Promise.resolve(window.Notify.cancelAll()).catch(function () {}); } catch (e) {} }
+        pc.then(function () { try { localStorage.clear(); } catch (e) {} location.hash = '#/'; location.reload(); });
+      }, true); } }));
     root.appendChild(body);
     return root;
   };

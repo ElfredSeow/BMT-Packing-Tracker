@@ -1,0 +1,114 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Optional signing secrets. If all four are set the release APK is signed; otherwise a debug APK is built.
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24   # Capacitor 9 CLI requires Node >= 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Work out version and file name
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+            NAME="$V"
+          else
+            V="1.0.0"
+            NAME="$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "file=BMT-Pack-and-Stock-$NAME.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Sync web app into the Android project
+        run: npx cap sync android
+
+      - name: Decide signing
+        id: sign
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No signing secrets found: building a debug-signed APK." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          COMMON="-PversionCodeOverride=${{ github.run_number }} -PversionNameOverride=${{ steps.ver.outputs.version }}"
+          if [ "${{ steps.sign.outputs.signed }}" = "true" ]; then
+            ./gradlew --no-daemon assembleRelease $COMMON \
+              -PreleaseStoreFile="$RUNNER_TEMP/release.keystore" \
+              -PreleaseStorePassword="$KEYSTORE_PASSWORD" \
+              -PreleaseKeyAlias="$KEY_ALIAS" \
+              -PreleaseKeyPassword="$KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/${{ steps.ver.outputs.file }}"
+          else
+            ./gradlew --no-daemon assembleDebug $COMMON
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/${{ steps.ver.outputs.file }}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ver.outputs.file }}
+          path: ${{ steps.ver.outputs.file }}
+          if-no-files-found: error
+
+      - name: Publish release (tag build)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --title "BMT Pack & Stock $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "${{ steps.ver.outputs.file }}" --clobber
+
+      - name: Publish rolling 'latest' prerelease (main build)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --cleanup-tag --yes >/dev/null 2>&1 || true
+          gh release create latest "${{ steps.ver.outputs.file }}" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build (main)" \
+            --notes "Automatic build of the newest commit on main (${GITHUB_SHA::7}). Download the .apk on your phone and open it. For a stable version use the newest numbered release."

@@ -1,22 +1,20 @@
-/* Tekong Stockpile v2: data layer. Defines window.Store (see CONTRACT.md).
-   Sync engine (cache, op queue, flush, fetch, realtime) is ported from the v1 app, which is proven in production. */
+/* BMT Pack & Stock: data layer. Defines window.Store (see CONTRACT.md).
+   Fully offline: all state lives in memory and is saved to localStorage after every change. No network, no account. */
 (function () {
   'use strict';
 
   var CATS = ['Toiletries', 'Skincare', 'Remedies', 'Clothing', 'Food', 'Supplies'];
-  var DEFAULT_TITLE = 'Tekong Stock Pile';
+  var DEFAULT_TITLE = 'BMT Pack & Stock';
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var KEY_CACHE = 'tsp.cache.v2', KEY_CACHE_V1 = 'tsp.cache.v1', KEY_QUEUE = 'tsp.queue.v1';
-  var TABLES = ['items', 'log', 'settings', 'item_notes', 'home_list'];
-  var LOG_MAX = 1000, LOG_DAYS = 60, DAY_MS = 86400000, SGT_MS = 8 * 3600000;
-  var CFG = window.STOCKPILE_CONFIG || {};
+  var KEY_STATE = 'bmtpack.state.v1';
+  var BACKUP_APP = 'bmt-packing-tracker';
+  var LOG_MAX = 1000, DAY_MS = 86400000, SGT_MS = 8 * 3600000;
 
   /* ---------- internal state ---------- */
-  var S = { items: [], log: [], notes: [], homeList: [], bookoutAt: null, bookinAt: null, title: DEFAULT_TITLE, ready: false, loadError: null, lastError: null,
-            booting: true, busy: 0, netErr: false, seq: 0, lastSyncedAt: null };
-  var queue = [], inflight = null, flushP = null, syncP = null, syncAgain = false, lastFetchAt = 0;
-  var sb = null, channel = null, inited = false, retryTimer = null, lastStamp = 0;
+  var S = { items: [], log: [], notes: [], homeList: [], bookoutAt: null, bookinAt: null, title: DEFAULT_TITLE,
+            profile: null, packing: [], ready: false, loadError: null, lastError: null };
+  var inited = false, lastStamp = 0;
   var subs = [], snap = null, notifyPending = false;
 
   /* ---------- small helpers ---------- */
@@ -29,7 +27,7 @@
   function get(id) { return S.items.find(function (i) { return i.id === id; }); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function slug(name) { return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'item'; }
-  // Postgres timestamps can arrive as "2026-11-13 22:25:31.916+00"; normalise to an ISO string.
+  // Normalise any date string (including "2026-11-13 22:25:31.916+00") to an ISO string.
   function toIso(v) {
     if (typeof v !== 'string' || !v) return '';
     var t = Date.parse(v);
@@ -51,7 +49,7 @@
     return x.slice(0, 8) + '-' + x.slice(8, 12) + '-' + x.slice(12, 16) + '-' + x.slice(16, 20) + '-' + x.slice(20);
   }
 
-  /* ---------- model normalisation + row mapping (snake_case lives only here) ---------- */
+  /* ---------- model normalisation ---------- */
   function norm(id, d) {
     d = d || {};
     var kind = d.kind === 'count' ? 'count' : 'levels';
@@ -72,92 +70,99 @@
       updatedAt: toIso(d.updatedAt)
     };
   }
-  function itemFromRow(r) {
-    return norm(String(r.id), { name: r.name, category: r.category, kind: r.kind, levels: r.levels, qty: r.qty, used: r.used,
-      unit: r.unit, lowAt: r.low_at, note: r.note, order: r.sort_order, refillable: r.refillable, updatedAt: r.updated_at });
-  }
-  function itemToRow(it) {
-    return { id: it.id, name: it.name, category: it.category, kind: it.kind, levels: it.levels.slice(), qty: it.qty, used: it.used,
-      unit: it.unit, low_at: Math.round(it.lowAt), note: it.note, sort_order: Math.round(it.order),
-      updated_at: it.updatedAt || new Date().toISOString(), refillable: it.refillable === true };
-  }
-  function logFromRow(r) {
-    return { id: String(r.id), itemId: r.item_id === null || r.item_id === undefined ? null : String(r.item_id), itemName: str(r.item_name),
-      text: str(r.text), at: toIso(r.at), kind: typeof r.kind === 'string' ? r.kind : null, amount: num(r.amount) ? r.amount : null };
-  }
-  function logToRow(e) {
-    return { id: e.id, item_id: e.itemId || null, item_name: e.itemName, text: e.text, at: e.at, kind: e.kind || null, amount: e.amount === undefined ? null : e.amount };
-  }
-  function noteFromRow(r) { return { id: String(r.id), itemId: String(r.item_id), text: str(r.text), at: toIso(r.at) }; }
-  function noteToRow(n) { return { id: n.id, item_id: n.itemId, text: n.text, at: n.at }; }
-  function homeFromRow(r) {
-    return { id: String(r.id), tripKey: str(r.trip_key), itemId: r.item_id === null || r.item_id === undefined ? null : String(r.item_id),
-      text: str(r.text), done: r.done === true, createdAt: toIso(r.created_at) };
-  }
-  function homeToRow(x) { return { id: x.id, trip_key: x.tripKey, item_id: x.itemId, text: x.text, done: x.done === true, created_at: x.createdAt || new Date().toISOString() }; }
   function isoOrNull(v) { var t = typeof v === 'string' && v ? Date.parse(v) : NaN; return isFinite(t) ? new Date(t).toISOString() : null; }
-  function titleFromRow(r) { return r && typeof r.title === 'string' && r.title ? r.title : DEFAULT_TITLE; }
-
   /* ---------- storage (every access guarded; state also lives in memory) ---------- */
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function validLog(x) { return x && typeof x.id === 'string' && typeof x.text === 'string'; }
-  function validOp(o) {
-    if (!o || TABLES.indexOf(o.table) < 0) return false;
-    if (o.op === 'upsert') return !!o.row && typeof o.row === 'object' && typeof o.row.id === 'string';
-    return o.op === 'delete' && typeof o.id === 'string';
+
+  /* ---------- profile + packing normalisation ---------- */
+  var PACK_STATUSES = ['todo', 'packed', 'buy', 'skip'];
+  var CUSTOM_GROUPS = ['must', 'recommend', 'nice'];
+  function defaultProfile() { return { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false }; }
+  function validDate(v) {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    var d = new Date(v + 'T00:00:00Z');
+    return isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
   }
-  function saveCache() {
-    lsSet(KEY_CACHE, JSON.stringify({ items: S.items, log: S.log, notes: S.notes, homeList: S.homeList, bookoutAt: S.bookoutAt, bookinAt: S.bookinAt,
-      title: S.title, savedAt: Date.now() }));
+  function validTime(v) { return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v); }
+  function normProfile(p) {
+    var d = defaultProfile(); p = p && typeof p === 'object' ? p : {};
+    return { enlistDate: validDate(p.enlistDate) ? p.enlistDate : null, reminderOn: typeof p.reminderOn === 'boolean' ? p.reminderOn : d.reminderOn,
+      reminderTime: validTime(p.reminderTime) ? p.reminderTime : d.reminderTime, onboarded: p.onboarded === true };
   }
-  // v2 cache first; else migrate v1 (items gain refillable:false, log rows kind/amount null, settings.title -> title).
-  function loadCache() {
+  function normStock(s) {
+    if (!s || typeof s !== 'object') return null;
+    return { category: CATS.indexOf(s.category) > -1 ? s.category : 'Supplies', kind: s.kind === 'count' ? 'count' : 'levels',
+      qty: num(s.qty) ? Math.max(0, Math.round(s.qty)) : 1, unit: str(s.unit) };
+  }
+  function normCustom(c) {
+    if (!c || typeof c !== 'object' || !str(c.name)) return null;
+    return { name: str(c.name), qty: str(c.qty), tip: str(c.tip), group: CUSTOM_GROUPS.indexOf(c.group) > -1 ? c.group : 'nice', stock: normStock(c.stock) };
+  }
+  function normPacking(a) {
+    var seen = {};
+    return (Array.isArray(a) ? a : []).map(function (x) {
+      if (!x || typeof x.id !== 'string' || !x.id || seen[x.id]) return null;
+      var custom = x.custom ? normCustom(x.custom) : null;
+      if (x.custom && !custom) return null;
+      var st = PACK_STATUSES.indexOf(x.status) > -1 || x.status === 'hidden' ? x.status : 'todo';
+      if (custom && st === 'hidden') st = 'todo';
+      seen[x.id] = 1;
+      return { id: x.id, status: st, moved: x.moved === true, custom: custom };
+    }).filter(Boolean);
+  }
+  function seed() { return (window.PACKLIST && window.PACKLIST.items) || []; }
+  function seedGroups() { return (window.PACKLIST && window.PACKLIST.groups) || []; }
+  function seedById(id) { return seed().filter(function (x) { return x.id === id; })[0]; }
+
+  // Turn untrusted data (storage or an imported backup) into clean state fields. Returns null if it is not a state object.
+  function cleanState(o) {
+    if (!o || typeof o !== 'object' || !Array.isArray(o.items)) return null;
+    var out = {};
+    out.items = o.items.filter(function (x) { return x && typeof x.id === 'string'; }).map(function (x) { return norm(x.id, x); }).sort(byOrder);
+    out.log = (Array.isArray(o.log) ? o.log : []).filter(validLog).map(function (x) {
+      return { id: x.id, itemId: x.itemId ? String(x.itemId) : null, itemName: str(x.itemName), text: x.text, at: toIso(x.at),
+        kind: typeof x.kind === 'string' ? x.kind : null, amount: num(x.amount) ? x.amount : null };
+    }).sort(byAtDesc).slice(0, LOG_MAX);
+    out.notes = (Array.isArray(o.notes) ? o.notes : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.itemId === 'string' && typeof x.text === 'string'; })
+      .map(function (x) { return { id: x.id, itemId: x.itemId, text: x.text, at: toIso(x.at) }; }).sort(byAtDesc);
+    out.homeList = (Array.isArray(o.homeList) ? o.homeList : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.tripKey === 'string'; })
+      .map(function (x) { return { id: x.id, tripKey: x.tripKey, itemId: x.itemId ? String(x.itemId) : null, text: str(x.text), done: x.done === true, createdAt: toIso(x.createdAt) }; });
+    out.bookoutAt = isoOrNull(o.bookoutAt); out.bookinAt = isoOrNull(o.bookinAt);
+    out.title = typeof o.title === 'string' && o.title.trim() && o.title.length <= 40 ? o.title : DEFAULT_TITLE;
+    out.profile = normProfile(o.profile);
+    out.packing = normPacking(o.packing);
+    return out;
+  }
+  function apiState(o) {
+    S.items = o.items; S.log = o.log; S.notes = o.notes; S.homeList = o.homeList; S.bookoutAt = o.bookoutAt; S.bookinAt = o.bookinAt;
+    S.title = o.title; S.profile = o.profile; S.packing = o.packing;
+  }
+  function resetState() {
+    apiState({ items: [], log: [], notes: [], homeList: [], bookoutAt: null, bookinAt: null, title: DEFAULT_TITLE, profile: defaultProfile(), packing: [] });
+  }
+  function dump() {
+    return { items: S.items, log: S.log, notes: S.notes, homeList: S.homeList, bookoutAt: S.bookoutAt, bookinAt: S.bookinAt,
+      title: S.title, profile: S.profile, packing: S.packing };
+  }
+  function save() { return lsSet(KEY_STATE, JSON.stringify(Object.assign({ savedAt: Date.now() }, dump()))); }
+  function load() {
     try {
-      var raw = lsGet(KEY_CACHE), v1 = false;
-      if (!raw) { raw = lsGet(KEY_CACHE_V1); v1 = true; }
+      var raw = lsGet(KEY_STATE);
       if (!raw) return false;
-      var o = JSON.parse(raw);
-      if (!o || !Array.isArray(o.items)) return false;
-      S.items = o.items.filter(function (x) { return x && typeof x.id === 'string'; })
-        .map(function (x) { return norm(x.id, x); }).sort(byOrder);
-      S.log = (Array.isArray(o.log) ? o.log : []).filter(validLog).map(function (x) {
-        return { id: x.id, itemId: x.itemId ? String(x.itemId) : null, itemName: str(x.itemName), text: x.text, at: toIso(x.at),
-          kind: typeof x.kind === 'string' ? x.kind : null, amount: num(x.amount) ? x.amount : null };
-      }).sort(byAtDesc).slice(0, LOG_MAX);
-      S.notes = (Array.isArray(o.notes) ? o.notes : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.itemId === 'string' && typeof x.text === 'string'; })
-        .map(function (x) { return { id: x.id, itemId: x.itemId, text: x.text, at: toIso(x.at) }; }).sort(byAtDesc);
-      S.homeList = (Array.isArray(o.homeList) ? o.homeList : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.tripKey === 'string'; })
-        .map(function (x) { return { id: x.id, tripKey: x.tripKey, itemId: x.itemId ? String(x.itemId) : null, text: str(x.text), done: x.done === true, createdAt: toIso(x.createdAt) }; });
-      S.bookoutAt = isoOrNull(o.bookoutAt); S.bookinAt = isoOrNull(o.bookinAt);
-      var t = v1 ? (o.settings && o.settings.title) : o.title;
-      S.title = typeof t === 'string' && t ? t : DEFAULT_TITLE;
+      var o = cleanState(JSON.parse(raw));
+      if (!o) return false;
+      apiState(o);
       return true;
-    } catch (e) {
-      S.items = []; S.log = []; S.notes = []; S.homeList = []; S.bookoutAt = null; S.bookinAt = null; S.title = DEFAULT_TITLE;
-      return false;
-    }
-  }
-  function saveQueue() { lsSet(KEY_QUEUE, JSON.stringify(queue)); }
-  function loadQueue() {
-    try {
-      var raw = lsGet(KEY_QUEUE);
-      var a = raw ? JSON.parse(raw) : [];
-      queue = Array.isArray(a) ? a.filter(validOp) : [];
-    } catch (e) { queue = []; }
+    } catch (e) { resetState(); return false; }
   }
 
   /* ---------- state snapshot + subscribers ---------- */
-  function syncInfo() {
-    var n = queue.length, status;
-    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || S.netErr) status = 'off';
-    else if (S.busy > 0 || S.booting || n > 0) status = 'busy';
-    else status = 'ok';
-    return { status: status, pending: n, lastSyncedAt: S.lastSyncedAt };
-  }
   function build() {
-    return { ready: S.ready, loadError: S.loadError, sync: syncInfo(), title: S.title, items: S.items, log: S.log, notes: S.notes, homeList: S.homeList,
-      bookoutAt: S.bookoutAt, bookinAt: S.bookinAt, lastError: S.lastError };
+    return { ready: S.ready, loadError: S.loadError, sync: { status: 'ok', pending: 0, lastSyncedAt: null }, title: S.title, items: S.items, log: S.log,
+      notes: S.notes, homeList: S.homeList, bookoutAt: S.bookoutAt, bookinAt: S.bookinAt, lastError: S.lastError,
+      profile: S.profile, packing: S.packing, netErr: false, booting: false };
   }
   function getState() { return snap || (snap = build()); }
   // Mark state changed; subscribers are called once per microtask burst.
@@ -176,268 +181,21 @@
     return function () { subs = subs.filter(function (f) { return f !== fn; }); };
   }
 
-  /* ---------- op queue ---------- */
-  function opId(op) { return op.op === 'upsert' ? String(op.row.id) : String(op.id); }
-  function opLabel(op) {
-    if (op.label) return op.label;
-    if (op.op === 'upsert') return str(op.row.name) || str(op.row.item_name) || (op.table === 'settings' ? 'the title' : 'that change');
-    return 'that change';
-  }
-  function hasPending(table, id) { return queue.some(function (q) { return q.table === table && opId(q) === id; }); }
-  function pendingMap(table) {
-    var m = new Map();
-    queue.forEach(function (q) { if (q.table === table) m.set(opId(q), q); });
-    return m;
-  }
-  function removeOp(op) { var i = queue.indexOf(op); if (i > -1) queue.splice(i, 1); }
-  // Coalesce: a newer upsert replaces the queued upsert for the same table+id; a delete discards queued upserts for that id.
-  // The op currently on the wire is never replaced or discarded.
-  function enqueue(op) {
-    var id = opId(op);
-    if (op.op === 'upsert') {
-      var i = -1;
-      for (var k = 0; k < queue.length; k++) {
-        var q = queue[k];
-        if (q !== inflight && q.op === 'upsert' && q.table === op.table && opId(q) === id) { i = k; break; }
-      }
-      if (i > -1) {
-        // settings rows carry different columns (title / book-out); keep the union so a newer partial row loses nothing
-        if (op.table === 'settings') op = { op: 'upsert', table: 'settings', row: Object.assign({}, queue[i].row, op.row) };
-        queue[i] = op;
-      } else queue.push(op);
-    } else {
-      queue = queue.filter(function (q) { return q === inflight || !(q.op === 'upsert' && q.table === op.table && opId(q) === id); });
-      queue.push(op);
-    }
-    S.seq++;
-    saveQueue();
-    touch();
-    armTimer();
-  }
-  // Re-flush every 30 s while something is waiting.
-  function armTimer() {
-    if (queue.length && !retryTimer) retryTimer = setInterval(function () { if (queue.length) syncOrFlush(); else disarmTimer(); }, 30000);
-    else if (!queue.length) disarmTimer();
-  }
-  function disarmTimer() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
-  function syncOrFlush() { if (!flushP && !syncP) flush(); }
-
-  /* ---------- network ---------- */
-  function getSb() {
-    if (sb) return sb;
-    try {
-      if (window.supabase && typeof window.supabase.createClient === 'function' && CFG.supabaseUrl && CFG.supabaseKey) {
-        sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
-      }
-    } catch (e) { sb = null; }
-    return sb;
-  }
-  function retryable(st) { st = Number(st) || 0; return st === 0 || st >= 500 || st === 408 || st === 429; }
-
-  async function send(c, op) {
-    var r;
-    try {
-      r = op.op === 'upsert'
-        ? await c.from(op.table).upsert(op.row, { onConflict: 'id' })
-        : await c.from(op.table).delete().eq('id', op.id);
-    } catch (e) { return 'retry'; }
-    if (!r || !r.error) return 'ok';
-    return retryable(r.status) ? 'retry' : 'drop';
-  }
-
-  async function doFlush() {
-    var dropped = false;
-    S.busy++; touch();
-    try {
-      while (queue.length) {
-        var c = getSb();
-        if (!c) { S.netErr = true; break; }
-        var op = queue[0];
-        inflight = op;
-        var out = await send(c, op);
-        inflight = null;
-        if (out === 'ok') { S.netErr = false; removeOp(op); S.lastSyncedAt = Date.now(); }
-        else if (out === 'retry') { S.netErr = true; break; }          // keep the queue, try again later
-        else { S.netErr = false; removeOp(op); dropped = true; S.lastError = "Couldn't save " + opLabel(op); }   // server refused it
-        saveQueue();
-        touch();
-      }
-    } catch (e) {
-      S.netErr = true;
-    } finally {
-      inflight = null;
-      S.busy--;
-      armTimer();
-      touch();
-    }
-    if (dropped) setTimeout(syncAll, 0);   // re-read so the screen matches the server
-  }
-  // Sequential and single-flight: never two flushes at once.
-  function flush() {
-    if (flushP) return flushP;
-    if (!queue.length) return Promise.resolve();
-    flushP = doFlush().then(function () { flushP = null; }, function () { flushP = null; });
-    return flushP;
-  }
-
-  async function fetchAll() {
-    var c = getSb();
-    if (!c) { S.netErr = true; touch(); return { ok: false }; }
-    var seq = S.seq, res;
-    var since = new Date(Date.now() - LOG_DAYS * DAY_MS).toISOString();
-    try {
-      res = await Promise.all([
-        c.from('items').select('*').order('sort_order', { ascending: true }),
-        c.from('log').select('*').gte('at', since).order('at', { ascending: false }).limit(LOG_MAX),
-        c.from('settings').select('*').eq('id', 'main'),
-        c.from('item_notes').select('*').order('at', { ascending: false }),
-        c.from('home_list').select('*').order('created_at', { ascending: true })
-      ]);
-    } catch (e) { S.netErr = true; touch(); return { ok: false }; }
-    var bad = res.slice(0, 3).filter(function (r) { return !r || r.error; })[0];
-    if (bad) {
-      if (!bad.error || retryable(bad.status)) S.netErr = true;
-      else {
-        S.netErr = false;
-        if (!S.ready) S.loadError = "Couldn't load the stockpile";
-      }
-      touch();
-      return { ok: false };
-    }
-    S.netErr = false; S.loadError = null;
-    // Local changes still waiting in the queue win over what the server just returned.
-    var pi = pendingMap('items');
-    var server = (res[0].data || []).map(itemFromRow);
-    var byId = {};
-    server.forEach(function (it) { byId[it.id] = it; });
-    var items = server.filter(function (it) { return !pi.has(it.id); });
-    pi.forEach(function (op, id) {
-      if (op.op !== 'upsert') return;
-      var it = itemFromRow(op.row);
-      if (op.row.refillable === undefined && byId[id]) it.refillable = byId[id].refillable;   // v1-era op: keep the server's flag
-      items.push(it);
-    });
-    S.items = items.sort(byOrder);
-    var pl = pendingMap('log'), seen = {}, log = [];
-    (res[1].data || []).map(logFromRow).forEach(function (e) {
-      var p = pl.get(e.id);
-      if (p && p.op === 'delete') return;   // an undone entry the server still has
-      seen[e.id] = 1; log.push(e);
-    });
-    pl.forEach(function (op, id) { if (op.op === 'upsert' && !seen[id]) log.push(logFromRow(op.row)); });
-    S.log = log.sort(byAtDesc).slice(0, LOG_MAX);
-    var ps = pendingMap('settings').get('main');
-    var srow = Object.assign({}, (res[2].data || [])[0] || {}, ps && ps.op === 'upsert' ? ps.row : {});
-    S.title = titleFromRow(srow);
-    S.bookoutAt = isoOrNull(srow.bookout_at); S.bookinAt = isoOrNull(srow.bookin_at);
-    // Notes and the home list are optional extras: if their tables are unreachable, keep what we have instead of failing the load.
-    if (res[3] && !res[3].error) S.notes = mergePending('item_notes', res[3].data || [], noteFromRow).sort(byAtDesc);
-    if (res[4] && !res[4].error) S.homeList = mergePending('home_list', res[4].data || [], homeFromRow);
-    S.ready = true;
-    lastFetchAt = Date.now();
-    S.lastSyncedAt = lastFetchAt;
-    saveCache();
-    touch();
-    return { ok: true, stale: S.seq !== seq };
-  }
-
-  function mergePending(table, rows, fromRow) {
-    var pm = pendingMap(table), out = rows.map(fromRow).filter(function (x) { return !pm.has(x.id); });
-    pm.forEach(function (op) { if (op.op === 'upsert') out.push(fromRow(op.row)); });
-    return out;
-  }
-
-  // Flush the queue, then replace state from the server. Calls made while one is running trigger one more pass.
-  function syncAll() {
-    if (syncP) { syncAgain = true; return syncP; }
-    if (!channel) openChannel();
-    syncP = (async function () {
-      S.busy++; touch();
-      try {
-        do {
-          syncAgain = false;
-          await flush();
-          var r = await fetchAll();
-          if (!r.ok) break;
-          if (r.stale) syncAgain = true;
-        } while (syncAgain);
-      } catch (e) {
-        S.netErr = true;
-      } finally {
-        S.busy--;
-        S.booting = false;
-        touch();
-      }
-    })().then(function () { syncP = null; });
-    return syncP;
-  }
-
-  /* ---------- realtime ---------- */
-  function onRemote(table, p) {
-    var type = p && p.eventType;
-    var rec = type === 'DELETE' ? p.old : p.new;
-    if (!rec || rec.id === undefined || rec.id === null) return;
-    var id = String(rec.id);
-    if (hasPending(table, id)) return;
-    if (table === 'items') {
-      if (type === 'DELETE') S.items = S.items.filter(function (x) { return x.id !== id; });
-      else {
-        var it = itemFromRow(rec), cur = get(id);
-        if (cur && Date.parse(cur.updatedAt) > Date.parse(it.updatedAt)) return;   // echo of an older write
-        replaceItem(it);
-      }
-    } else if (table === 'log') {
-      S.log = S.log.filter(function (x) { return x.id !== id; });
-      if (type !== 'DELETE') S.log = S.log.concat([logFromRow(rec)]);
-      S.log = S.log.sort(byAtDesc).slice(0, LOG_MAX);
-    } else if (table === 'settings') {
-      if (id !== 'main') return;
-      S.title = type === 'DELETE' ? DEFAULT_TITLE : titleFromRow(rec);
-      S.bookoutAt = type === 'DELETE' ? null : isoOrNull(rec.bookout_at);
-      S.bookinAt = type === 'DELETE' ? null : isoOrNull(rec.bookin_at);
-    } else if (table === 'item_notes') {
-      S.notes = S.notes.filter(function (x) { return x.id !== id; });
-      if (type !== 'DELETE') S.notes = S.notes.concat([noteFromRow(rec)]);
-      S.notes = S.notes.sort(byAtDesc);
-    } else if (table === 'home_list') {
-      S.homeList = S.homeList.filter(function (x) { return x.id !== id; });
-      if (type !== 'DELETE') S.homeList = S.homeList.concat([homeFromRow(rec)]);
-    } else return;
-    saveCache();
-    touch();
-  }
-  function openChannel() {
-    var c = getSb();
-    if (!c || channel || typeof c.channel !== 'function') return;
-    try {
-      var ch = c.channel('stockpile-live-v2');
-      TABLES.forEach(function (t) {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, function (p) {
-          try { onRemote(t, p); } catch (e) { /* ignore a malformed payload */ }
-        });
-      });
-      ch.subscribe(function (status) { if (status === 'SUBSCRIBED') syncAll(); });   // first join and every rejoin
-      channel = ch;
-    } catch (e) { channel = null; }
-  }
-
   /* ---------- write plumbing ---------- */
   function replaceItem(next) {
     S.items = S.items.filter(function (x) { return x.id !== next.id; }).concat([next]).sort(byOrder);
   }
-  function itemOp(it) { return { op: 'upsert', table: 'items', row: itemToRow(it) }; }
-  // Build a log entry and its queue op; the entry is added to state (newest first).
+  // Build a log entry and add it to state (newest first).
   function logOp(it, text, kind, amount) {
     var e = { id: uuid(), itemId: it.id, itemName: it.name, text: text, at: stamp(), kind: kind, amount: amount === undefined ? null : amount };
     S.log = [e].concat(S.log).slice(0, LOG_MAX);
-    return { entry: e, op: { op: 'upsert', table: 'log', row: logToRow(e) } };
+    return e;
   }
-  function persist(ops) {
+  // Every change ends here: save everything to localStorage and tell subscribers.
+  function persist() {
     S.lastError = null;
-    saveCache();
-    ops.forEach(enqueue);
+    if (!save()) S.lastError = "Couldn't save on this device";
     touch();
-    flush();
   }
   function find(id) {
     var it = get(id);
@@ -449,33 +207,24 @@
   // One item write + one log write. `changes` are merged into the item; returns the undo for undoable actions.
   function apply(prev, changes, text, kind, amount, undoable) {
     var next = Object.assign({}, prev, changes, { updatedAt: stamp(prev.updatedAt) });
-    var hadPending = pendingMap('items').has(prev.id);
     replaceItem(next);
-    var io = itemOp(next), lg = logOp(next, text, kind, amount);
-    persist([io, lg.op]);
+    var e = logOp(next, text, kind, amount);
+    persist();
     var res = { ok: true };
-    if (undoable) res.undo = makeUndo(prev, next, io, lg, hadPending);
+    if (undoable) res.undo = makeUndo(prev, next, e);
     return res;
   }
 
-  // Undo: put the previous item row back and remove the log row the action created. Refuses if the item changed since.
-  function makeUndo(prev, next, io, lg, hadPending) {
+  // Undo: put the previous item back and remove the log row the action created. Refuses if the item changed since.
+  function makeUndo(prev, next, entry) {
     var done = false;
     return function () {
       var cur = get(prev.id);
       if (done || !cur || cur.updatedAt !== next.updatedAt) return { ok: false };
       done = true;
-      var restored = Object.assign({}, prev, { updatedAt: stamp(cur.updatedAt) });
-      var logQueued = queue.indexOf(lg.op) > -1 && lg.op !== inflight;
-      var itemQueued = queue.indexOf(io) > -1 && io !== inflight;
-      replaceItem(restored);
-      S.log = S.log.filter(function (x) { return x.id !== lg.entry.id; });
-      var ops = [];
-      if (logQueued) removeOp(lg.op); else ops.push({ op: 'delete', table: 'log', id: lg.entry.id, label: prev.name });
-      if (logQueued && itemQueued && !hadPending) removeOp(io);   // neither write ever left the device
-      else ops.push(itemOp(restored));
-      saveQueue();
-      persist(ops);
+      replaceItem(Object.assign({}, prev, { updatedAt: stamp(cur.updatedAt) }));
+      S.log = S.log.filter(function (x) { return x.id !== entry.id; });
+      persist();
       return { ok: true };
     };
   }
@@ -657,32 +406,176 @@
       amount = it.qty;
     }
     replaceItem(it);
-    var lg = logOp(it, 'Added ' + name, 'add', amount);
-    persist([itemOp(it), lg.op]);
+    logOp(it, 'Added ' + name, 'add', amount);
+    persist();
     return { ok: true, id: id };
   }
   function deleteItem(id) {
     var f = find(id); if (f.err) return f.err;
     var it = f.it;
     S.items = S.items.filter(function (x) { return x.id !== id; });
-    var lg = logOp(it, 'Deleted ' + it.name, 'delete', null);
-    var gone = S.notes.filter(function (n) { return n.itemId === id; });
+    logOp(it, 'Deleted ' + it.name, 'delete', null);
     S.notes = S.notes.filter(function (n) { return n.itemId !== id; });
-    persist([{ op: 'delete', table: 'items', id: id, label: it.name }, lg.op].concat(gone.map(function (n) {
-      return { op: 'delete', table: 'item_notes', id: n.id, label: 'a note' };
-    })));
+    persist();
     return { ok: true };
   }
   function setTitle(text) {
     var t = String(text === undefined || text === null ? '' : text).trim();
     if (!t || t.length > 40) return { ok: false, message: 'Title must be 1 to 40 characters' };
     S.title = t;
-    persist([{ op: 'upsert', table: 'settings', row: { id: 'main', title: t } }]);
+    persist();
+    return { ok: true };
+  }
+
+  /* ---------- profile + packing ---------- */
+  function setProfile(patch) {
+    patch = patch && typeof patch === 'object' ? patch : {};
+    var p = Object.assign({}, S.profile);
+    if (patch.enlistDate !== undefined) {
+      if (patch.enlistDate === null || patch.enlistDate === '') p.enlistDate = null;
+      else if (validDate(patch.enlistDate)) p.enlistDate = patch.enlistDate;
+      else return { ok: false, message: 'Not a valid date' };
+    }
+    if (patch.reminderTime !== undefined) {
+      if (!validTime(patch.reminderTime)) return { ok: false, message: 'Not a valid time' };
+      p.reminderTime = patch.reminderTime;
+    }
+    if (patch.reminderOn !== undefined) p.reminderOn = patch.reminderOn === true;
+    if (patch.onboarded !== undefined) p.onboarded = patch.onboarded === true;
+    S.profile = p;
+    persist();
+    return { ok: true };
+  }
+  function packEntry(id) { return S.packing.filter(function (x) { return x.id === id; })[0]; }
+  // Store only entries that differ from the seed default (todo, not moved, no custom data).
+  function putPack(e) {
+    S.packing = S.packing.filter(function (x) { return x.id !== e.id; });
+    if (e.custom || e.status !== 'todo' || e.moved) S.packing = S.packing.concat([e]);
+  }
+  function setPackStatus(id, status) {
+    if (PACK_STATUSES.indexOf(status) < 0) return { ok: false, message: 'Not a valid status' };
+    var seedItem = seedById(id), e = packEntry(id);
+    if (!seedItem && !(e && e.custom)) return { ok: false, message: 'Item not found' };
+    if (e && e.status === 'hidden') return { ok: false, message: 'Item not found' };
+    if (seedItem && seedItem.group === 'leave') return { ok: false, message: 'That one stays at home' };
+    var cur = e ? e.status : 'todo';
+    var next = cur === status ? 'todo' : status;
+    putPack({ id: id, status: next, moved: !!(e && e.moved), custom: e ? e.custom : null });
+    persist();
+    return { ok: true, status: next };
+  }
+  function addPackItem(spec) {
+    spec = spec || {};
+    var name = String(spec.name === undefined || spec.name === null ? '' : spec.name).trim().slice(0, 40);
+    if (!name) return { ok: false, message: 'Name needed' };
+    var group = spec.group === undefined || spec.group === null || spec.group === '' ? 'nice' : spec.group;
+    if (CUSTOM_GROUPS.indexOf(group) < 0) return { ok: false, message: 'Pick a group' };
+    var qtyText = String(spec.qty === undefined || spec.qty === null ? '' : spec.qty).trim().slice(0, 40);
+    var stock = null;
+    if (CATS.indexOf(spec.category) > -1) {
+      var m = /\d+/.exec(qtyText), n = m ? Math.max(1, Math.min(99, parseInt(m[0], 10))) : 1;
+      stock = { category: spec.category, kind: spec.kind === 'count' ? 'count' : 'levels', qty: n, unit: String(spec.unit || '').trim().slice(0, 20) };
+    }
+    var id = 'c-' + uuid();
+    putPack({ id: id, status: 'todo', moved: false, custom: { name: name, qty: qtyText, tip: '', group: group, stock: stock } });
+    persist();
+    return { ok: true, id: id };
+  }
+  function hidePackItem(id) {
+    var e = packEntry(id);
+    if (e && e.custom) { S.packing = S.packing.filter(function (x) { return x.id !== id; }); persist(); return { ok: true }; }
+    if (!seedById(id)) return { ok: false, message: 'Item not found' };
+    putPack({ id: id, status: 'hidden', moved: !!(e && e.moved), custom: null });
+    persist();
+    return { ok: true };
+  }
+  function resetPacking() {
+    S.packing = [];
+    persist();
+    return { ok: true };
+  }
+  // Seed items with their saved status laid over them, plus custom items. Hidden items are left out.
+  function packItems(state) {
+    var byId = {}, out = [];
+    (state.packing || []).forEach(function (e) { byId[e.id] = e; });
+    seed().forEach(function (it) {
+      var e = byId[it.id];
+      if (e && e.status === 'hidden') return;
+      out.push({ id: it.id, name: it.name, qty: it.qty || '', tip: it.tip || '', group: it.group, status: it.group === 'leave' ? 'todo' : (e ? e.status : 'todo'),
+        moved: !!(e && e.moved), hasStock: !!it.stock, custom: null, stock: it.stock || null });
+    });
+    (state.packing || []).forEach(function (e) {
+      if (!e.custom || e.status === 'hidden') return;
+      out.push({ id: e.id, name: e.custom.name, qty: e.custom.qty, tip: e.custom.tip, group: e.custom.group, status: e.status, moved: e.moved,
+        hasStock: !!e.custom.stock, custom: e.custom, stock: e.custom.stock });
+    });
+    return out;
+  }
+  function selPacking(state) {
+    state = state || getState();
+    var all = packItems(state), counts = { total: 0, packed: 0, buy: 0, skip: 0, todo: 0 }, toMove = 0;
+    var groups = seedGroups().map(function (g) {
+      var items = all.filter(function (x) { return x.group === g.key; });
+      if (g.key !== 'leave') items.forEach(function (x) {
+        counts.total++; counts[x.status]++;
+        if (x.status === 'packed' && !x.moved && x.hasStock) toMove++;
+      });
+      return { key: g.key, label: g.label, hint: g.hint, items: items.map(function (x) {
+        return { id: x.id, name: x.name, qty: x.qty, tip: x.tip, group: x.group, status: x.status, moved: x.moved, hasStock: x.hasStock, custom: x.custom };
+      }) };
+    });
+    return { groups: groups, counts: counts, toMove: toMove };
+  }
+  function findByName(name) {
+    var k = String(name).trim().toLowerCase();
+    return S.items.filter(function (i) { return i.name.trim().toLowerCase() === k; })[0];
+  }
+  function movePackedToStock() {
+    var todo = packItems(getState()).filter(function (x) { return x.status === 'packed' && !x.moved && x.stock; });
+    todo.forEach(function (x) {
+      var n = Math.max(1, x.stock.qty), ex = findByName(x.name);
+      if (ex) {
+        if (ex.kind === 'count') {
+          var a = ex.qty === null ? 0 : ex.qty;
+          apply(ex, { qty: a + n }, ex.name + ' on hand ' + a + ' → ' + (a + n) + unitSfx(ex), 'restock', n, false);
+        } else {
+          var lv = ex.levels.slice(); for (var k = 0; k < n; k++) lv.push(100);
+          apply(ex, { levels: lv }, ex.name + (n === 1 ? ' new container added (100%)' : ' ' + n + ' new containers added (100%)'), 'restock', n, false);
+        }
+      } else {
+        addItem({ name: x.name, category: x.stock.category, kind: x.stock.kind, unit: x.stock.unit, count: n });
+      }
+      var e = packEntry(x.id);
+      putPack({ id: x.id, status: 'packed', moved: true, custom: e ? e.custom : null });
+    });
+    persist();
+    var c = todo.length;
+    return { ok: true, moved: c, message: c ? 'Moved ' + c + (c === 1 ? ' item' : ' items') + ' into your stock' : 'Nothing new to move' };
+  }
+
+  /* ---------- backup ---------- */
+  function exportBackup() {
+    return JSON.stringify(Object.assign({ app: BACKUP_APP, version: 1, exportedAt: new Date().toISOString() }, dump()));
+  }
+  function importBackup(text) {
+    var o;
+    try { o = JSON.parse(String(text)); } catch (e) { return { ok: false, message: "That file isn't a backup from this app" }; }
+    if (!o || typeof o !== 'object' || o.app !== BACKUP_APP) return { ok: false, message: "That file isn't a backup from this app" };
+    if (o.version !== 1) return { ok: false, message: 'This backup is from a different version of the app' };
+    var c = cleanState(o);
+    if (!c) return { ok: false, message: 'The backup is damaged' };
+    apiState(c);
+    persist();
+    return { ok: true, message: 'Backup restored' };
+  }
+  // Wipe everything back to a first launch.
+  function resetAll() {
+    resetState();
+    persist();
     return { ok: true };
   }
 
   /* ---------- notes ---------- */
-  function noteOp(n) { return { op: 'upsert', table: 'item_notes', row: noteToRow(n), label: 'a note' }; }
   function cleanNote(text) {
     var t = String(text === undefined || text === null ? '' : text).trim();
     return t && t.length <= 500 ? t : null;
@@ -693,12 +586,12 @@
     if (!t) return { ok: false, message: String(text || '').trim() ? 'Notes are 500 characters at most' : 'Write something first' };
     var n = { id: uuid(), itemId: itemId, text: t, at: stamp() }, done = false;
     S.notes = [n].concat(S.notes).sort(byAtDesc);
-    persist([noteOp(n)]);
+    persist();
     return { ok: true, id: n.id, undo: function () {
       if (done) return { ok: false };
       done = true;
       S.notes = S.notes.filter(function (x) { return x.id !== n.id; });
-      persist([{ op: 'delete', table: 'item_notes', id: n.id, label: 'a note' }]);
+      persist();
       return { ok: true };
     } };
   }
@@ -707,12 +600,12 @@
     if (!n) return { ok: false, message: 'Note not found' };
     var done = false;
     S.notes = S.notes.filter(function (x) { return x.id !== id; });
-    persist([{ op: 'delete', table: 'item_notes', id: id, label: 'a note' }]);
+    persist();
     return { ok: true, undo: function () {
       if (done || S.notes.some(function (x) { return x.id === id; })) return { ok: false };
       done = true;
       S.notes = S.notes.concat([n]).sort(byAtDesc);
-      persist([noteOp(n)]);
+      persist();
       return { ok: true };
     } };
   }
@@ -724,19 +617,16 @@
     if (t === n.text) return { ok: true };
     var next = { id: n.id, itemId: n.itemId, text: t, at: n.at };
     S.notes = S.notes.filter(function (x) { return x.id !== id; }).concat([next]).sort(byAtDesc);
-    persist([noteOp(next)]);
+    persist();
     return { ok: true };
   }
 
   /* ---------- book out + home list ---------- */
-  function settingsOp() {
-    return { op: 'upsert', table: 'settings', row: { id: 'main', title: S.title, bookout_at: S.bookoutAt, bookin_at: S.bookinAt } };
-  }
   function setBookout(v) {
     var iso = v === null || v === undefined || v === '' ? null : isoOrNull(v);
     if (v !== null && v !== undefined && v !== '' && !iso) return { ok: false, message: 'Not a valid date' };
     S.bookoutAt = iso;
-    persist([settingsOp()]);
+    persist();
     return { ok: true };
   }
   function setBookin(v) {
@@ -744,15 +634,14 @@
     if (v !== null && v !== undefined && v !== '' && !iso) return { ok: false, message: 'Not a valid date' };
     if (iso && S.bookoutAt && Date.parse(iso) <= Date.parse(S.bookoutAt)) return { ok: false, message: 'Book-in must be after book out' };
     S.bookinAt = iso;
-    persist([settingsOp()]);
+    persist();
     return { ok: true };
   }
   function endTrip() {
     S.bookoutAt = null; S.bookinAt = null;
-    persist([settingsOp()]);
+    persist();
     return { ok: true };
   }
-  function homeOp(x) { return { op: 'upsert', table: 'home_list', row: homeToRow(x), label: 'that list entry' }; }
   function putHome(x) { S.homeList = S.homeList.filter(function (r) { return r.id !== x.id; }).concat([x]); }
   function toggleHome(rowId, itemId) {
     var hl = selHomeList(getState(), new Date()), all = hl.buy.concat(hl.bringBack, hl.own);
@@ -762,7 +651,7 @@
     var next = { id: rowId, tripKey: hl.key, itemId: r.itemId || itemId || null, text: r.text, done: !r.done,
       createdAt: stored ? stored.createdAt : new Date().toISOString() };
     putHome(next);
-    persist([homeOp(next)]);
+    persist();
     return { ok: true, done: next.done };
   }
   function addHome(text) {
@@ -772,7 +661,7 @@
     if (t.length > 200) return { ok: false, message: 'Keep it under 200 characters' };
     var x = { id: 'm-' + uuid(), tripKey: dayKey(S.bookoutAt), itemId: null, text: t, done: false, createdAt: stamp() };
     putHome(x);
-    persist([homeOp(x)]);
+    persist();
     return { ok: true, id: x.id };
   }
   function deleteHome(id) {
@@ -780,10 +669,10 @@
     if (!x) return { ok: false, message: 'Entry not found' };
     var done = false;
     S.homeList = S.homeList.filter(function (r) { return r.id !== id; });
-    persist([{ op: 'delete', table: 'home_list', id: id, label: 'that list entry' }]);
+    persist();
     return { ok: true, undo: function () {
       if (done || S.homeList.some(function (r) { return r.id === id; })) return { ok: false };
-      done = true; putHome(x); persist([homeOp(x)]);
+      done = true; putHome(x); persist();
       return { ok: true };
     } };
   }
@@ -1006,6 +895,37 @@
     return { key: t.key, buy: buy, bringBack: bringBack, own: own, total: all.length,
       doneCount: all.filter(function (r) { return r.done; }).length };
   }
+  function toDate(now) { return now === undefined || now === null ? new Date() : (now.getTime ? now : new Date(now)); }
+  function dayNum(key) { var p = key.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / DAY_MS; }
+  function selWeek(state, now) {
+    var p = state && state.profile, none = { started: false, week: 0, day: 0, daysToGo: null };
+    if (!p || !validDate(p.enlistDate)) return none;
+    var diff = dayNum(dayKey(toDate(now))) - dayNum(p.enlistDate);
+    if (diff < 0) return { started: false, week: 0, day: 0, daysToGo: -diff };
+    return { started: true, week: Math.floor(diff / 7) + 1, day: diff % 7 + 1, daysToGo: null };
+  }
+  function selNightly(state, now) {
+    var d = toDate(now), t = today(state, d);
+    var low = state.items.filter(function (i) { return status(i) !== 'ok'; }).sort(cmpHeadroom);
+    var byId = {};
+    state.items.forEach(function (i) { byId[i.id] = i; });
+    var usedToday = t.used.map(function (r) {
+      var it = byId[r.itemId], w = it ? unitWord(it, r.units) : '', text = '';
+      if (r.units > 0) text = '−' + r.units + (w ? ' ' + w : '') + (r.pct > 0 ? ' · ' + r.pct + '%' : '');
+      else text = '−' + r.pct + '%';
+      return { name: r.name, text: text };
+    });
+    var toWash = state.items.filter(function (i) { return i.category === 'Clothing' && i.kind === 'count' && i.used > 0; }).length;
+    var parts = [];
+    if (low.length) {
+      var names = low.slice(0, 4).map(function (i) { return i.name; });
+      parts.push('Low: ' + names.join(', ') + (low.length > 4 ? ' +' + (low.length - 4) + ' more' : '') + '.');
+    } else parts.push('All stocked up. Nothing running low.');
+    if (usedToday.length) parts.push('Used today: ' + usedToday.length + (usedToday.length === 1 ? ' item.' : ' items.'));
+    else if (dayKey(d) > dayKey(Date.now())) parts.push('Used today: nothing logged yet.');
+    if (toWash) parts.push(toWash === 1 ? '1 clothing item to wash.' : toWash + ' clothes to wash.');
+    return { title: 'Stock check before lights out', body: parts.join(' '), low: low.map(function (i) { return i.name; }), usedToday: usedToday, toWash: toWash };
+  }
   function search(state, query, filter) {
     filter = filter || 'all';
     var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean).map(function (w) {
@@ -1026,50 +946,29 @@
   }
 
   /* ---------- lifecycle ---------- */
-  // Resolve once window.supabase exists, the page load event fires, or 10 s have passed.
-  function waitForSupabase() {
-    return new Promise(function (resolve) {
-      if (window.supabase) return resolve();
-      var done = false, poll = null, cap = null;
-      function fin() {
-        if (done) return;
-        done = true; clearTimeout(poll); clearTimeout(cap); resolve();
-      }
-      function tick() { if (window.supabase) fin(); else poll = setTimeout(tick, 100); }
-      try { window.addEventListener('load', function () { if (window.supabase) fin(); else setTimeout(fin, 500); }); } catch (e) { /* no window events */ }
-      cap = setTimeout(fin, 10000);
-      tick();
-    });
-  }
   function init() {
     if (inited) return;
     inited = true;
-    loadQueue();
-    S.ready = loadCache();
+    resetState();
+    load();
+    S.ready = true;
     touch();
-    armTimer();
-    try {
-      window.addEventListener('online', function () { S.netErr = false; touch(); syncAll(); });
-      window.addEventListener('offline', function () { touch(); });
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState !== 'visible') return;
-        if (Date.now() - lastFetchAt > 60000) syncAll(); else flush();
-      });
-    } catch (e) { /* events unavailable */ }
-    waitForSupabase().then(function () { return syncAll(); }).then(function () { S.booting = false; touch(); });
   }
-  function syncNow() { return syncAll(); }
+  resetState();
 
   window.Store = {
-    init: init, subscribe: subscribe, getState: getState, syncNow: syncNow,
+    init: init, subscribe: subscribe, getState: getState,
     useOne: useOne, addOne: addOne, setLevel: setLevel, finishContainer: finishContainer, useSome: useSome, removeStock: removeStock,
     adjustQty: adjustQty, adjustUsed: adjustUsed, setCount: setCount, markWashed: markWashed,
     setRefillable: setRefillable, editItem: editItem, addItem: addItem, deleteItem: deleteItem, setTitle: setTitle,
     addNote: addNote, deleteNote: deleteNote, editNote: editNote,
     setBookout: setBookout, setBookin: setBookin, endTrip: endTrip, toggleHome: toggleHome, addHome: addHome, deleteHome: deleteHome,
+    setProfile: setProfile, setPackStatus: setPackStatus, addPackItem: addPackItem, hidePackItem: hidePackItem, resetPacking: resetPacking,
+    movePackedToStock: movePackedToStock, exportBackup: exportBackup, importBackup: importBackup, resetAll: resetAll,
     sel: { status: status, total: total, headroom: headroom, nextIndex: nextIndex, iconKey: iconKey, unitWord: unitWord,
       amountText: amountText, classify: classify, dayKey: dayKey, dayLabel: dayLabel, today: today, history: history,
       categories: categories, frequent: frequent, search: search, recentFor: recentFor,
-      notesFor: notesFor, noteCount: noteCount, trip: trip, homeList: selHomeList }
+      notesFor: notesFor, noteCount: noteCount, trip: trip, homeList: selHomeList,
+      packing: selPacking, week: selWeek, nightly: selNightly }
   };
 })();

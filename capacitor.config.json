@@ -1,0 +1,15 @@
+{
+  "appId": "io.github.elfredseow.bmtpack",
+  "appName": "BMT Pack & Stock",
+  "webDir": "app",
+  "backgroundColor": "#171C2A",
+  "android": {
+    "backgroundColor": "#171C2A"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_bmt",
+      "iconColor": "#D09D96"
+    }
+  }
+}

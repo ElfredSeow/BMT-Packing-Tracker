@@ -1,16 +1,16 @@
-/* Tekong Stockpile service worker. Bump VERSION to roll the caches. */
+/* BMT Pack & Stock service worker. Bump VERSION to roll the caches. Optional: the native app does not need it. */
 'use strict';
 
-var VERSION = 'v4';
-var CACHE = 'stockpile-static-' + VERSION;
-var FONT_CACHE = 'stockpile-fonts-v2';
-var SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+var VERSION = 'v5';
+var CACHE = 'bmtpack-static-' + VERSION;
 var PRECACHE = [
   '/',
   '/index.html',
-  '/config.js',
   '/css/app.css',
+  '/css/fonts.css',
+  '/js/packlist.js',
   '/js/store.js',
+  '/js/notify.js',
   '/js/icons.js',
   '/js/ui-base.js',
   '/js/ui-screens.js',
@@ -20,17 +20,24 @@ var PRECACHE = [
   '/icon-192.png',
   '/icon-512.png',
   '/icon-maskable-512.png',
-  '/apple-touch-icon.png'
+  '/apple-touch-icon.png',
+  '/fonts/nunito-latin-400-normal.woff2',
+  '/fonts/nunito-latin-600-normal.woff2',
+  '/fonts/nunito-latin-700-normal.woff2',
+  '/fonts/nunito-latin-800-normal.woff2',
+  '/fonts/nunito-latin-900-italic.woff2',
+  '/fonts/nunito-latin-ext-400-normal.woff2',
+  '/fonts/nunito-latin-ext-600-normal.woff2',
+  '/fonts/nunito-latin-ext-700-normal.woff2',
+  '/fonts/nunito-latin-ext-800-normal.woff2',
+  '/fonts/nunito-latin-ext-900-italic.woff2'
 ];
 var NAV_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(PRECACHE).then(function () {
-        // The CDN copy is best effort here; the fetch handler also caches it on first use.
-        return cache.add(SUPABASE_JS).catch(function () {});
-      });
+      return cache.addAll(PRECACHE);
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -38,7 +45,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k.indexOf('stockpile-') === 0 && k !== CACHE && k !== FONT_CACHE; })
+      return Promise.all(keys.filter(function (k) { return (k.indexOf('stockpile-') === 0 || k.indexOf('bmtpack-') === 0) && k !== CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -90,37 +97,17 @@ function staleWhileRevalidate(event, cacheName) {
   });
 }
 
-function cacheFirst(event, cacheName) {
-  var req = event.request;
-  return caches.open(cacheName).then(function (cache) {
-    return cache.match(req).then(function (cached) {
-      if (cached) return cached;
-      return fetch(req).then(function (res) {
-        if (cacheable(res)) cache.put(req, res.clone());
-        return res;
-      });
-    });
-  });
-}
-
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
-  // Data traffic is never touched: the page handles its own offline queue.
-  if (url.hostname === 'supabase.co' || url.hostname.endsWith('.supabase.co')) return;
-
   if (req.mode === 'navigate') {
     event.respondWith(navigate(event));
     return;
   }
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(cacheFirst(event, FONT_CACHE));
-    return;
-  }
-  if (url.origin === self.location.origin || url.href === SUPABASE_JS) {
+  if (url.origin === self.location.origin) {
     event.respondWith(staleWhileRevalidate(event, CACHE));
   }
 });

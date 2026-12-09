@@ -1,4 +1,4 @@
-/* Tekong Stockpile v2 - UI base: DOM helpers, routing, scene art, toasts, sheets, tab bar. */
+/* BMT Pack & Stock - UI base: DOM helpers, routing, scene art, toasts, sheets, tab bar. */
 (function () {
   'use strict';
   var SVGNS = 'http://www.w3.org/2000/svg';
@@ -62,7 +62,7 @@
     name = seg[0];
     if (name === 'cat' && seg[1]) return { name: 'cat', arg: seg[1], params: params };
     if (name === 'item' && seg[1]) return { name: 'item', arg: seg[1], params: params };
-    if (name === 'history' || name === 'search' || name === 'settings' || name === 'bookout') return { name: name, params: params };
+    if (name === 'history' || name === 'search' || name === 'settings' || name === 'bookout' || name === 'pack') return { name: name, params: params };
     return { name: 'home', params: params };
   };
   UI.go = function (hash) { location.hash = hash; };
@@ -163,14 +163,6 @@
   UI.backBtn = function () {
     return UI.h('button', { type: 'button', class: 'round-btn glass back', 'aria-label': 'Back', onclick: UI.back }, UI.icon('back', 24));
   };
-  UI.syncChip = function (sync) {
-    var txt, ic = 'check';
-    if (!sync || sync.status === 'busy') { txt = 'Syncing…'; ic = 'sync'; }
-    else if (sync.status === 'off') { txt = sync.pending ? 'Offline · ' + sync.pending + ' waiting' : 'Offline'; ic = 'offline'; }
-    else txt = 'Synced';
-    return UI.h('span', { class: 'chip-top glass', role: 'status' }, [UI.icon(ic, 16), txt]);
-  };
-
   /* ---------- toasts ---------- */
   var toastTimer = null;
   UI.toast = function (msg, undo) {
@@ -273,6 +265,16 @@
     return null;
   };
 
+  // Small confirm sheet: title, plain text, a danger/primary button and Cancel.
+  UI.confirm = function (title, text, yesLabel, onYes, danger) {
+    UI.openSheet(title, function (box) {
+      UI.append(box, [UI.h('p', { class: 'helper', text: text }),
+        UI.h('div', { class: 'btns' }, [
+          UI.h('button', { type: 'button', class: 'btn ' + (danger ? 'danger' : 'primary'), text: yesLabel, onclick: function () { UI.closeSheet(); onYes(); } }),
+          UI.h('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: UI.closeSheet })])]);
+    }, { noDone: true, name: 'confirm', focus: '.btn.ghost' });
+  };
+
   /* ---------- tab bar ---------- */
   UI.tabbar = function (route) {
     var cur = route.name === 'cat' || route.name === 'bookout' ? 'home' : route.name;
@@ -280,9 +282,9 @@
       return UI.h('a', { href: hash, class: 'tab', 'aria-current': cur === id ? 'page' : null }, [UI.icon(ic, 22), UI.h('span', { text: label }), UI.h('span', { class: 'dot' })]);
     }
     return UI.h('nav', { class: 'tabbar glass', 'aria-label': 'Main' }, [
-      tab('home', 'Home', 'home', '#/'), tab('search', 'Search', 'search', '#/search'),
+      tab('home', 'Home', 'home', '#/'), tab('pack', 'Pack', 'pack', '#/pack'),
       UI.h('div', { class: 'tabgap' }),
-      tab('history', 'History', 'history', '#/history'), tab('settings', 'Settings', 'settings', '#/settings'),
+      tab('search', 'Search', 'search', '#/search'), tab('history', 'History', 'history', '#/history'),
       UI.h('button', { type: 'button', class: 'logbtn', 'aria-label': 'Log used', onclick: function () { if (UI.openLog) UI.openLog(); } }, UI.icon('minus', 28, '#2A1A1F'))]);
   };
 })();
