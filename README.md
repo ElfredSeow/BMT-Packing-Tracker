@@ -2,6 +2,8 @@
 
 An unofficial packing list and offline stock tracker for new recruits heading to Basic Military Training (BMT) in Singapore.
 
+**Website:** https://elfredseow.github.io/BMT-Packing-Tracker/ · **Download:** [latest Android APK](../../releases/tag/latest)
+
 - **Packing list**: a checklist of what to bring, what is nice to have and what to leave at home. Mark each item Packed, Buy or Skip, add your own items, and keep a shopping list.
 - **Stock tracker**: once you are in camp, track toiletries, clothes and remedies (counts, or levels in 10% taps), see what is running low, and keep a book-out list for the weekend.
 - **10pm stock check**: a nightly reminder before lights out that tells you what is running low and what you used today.
