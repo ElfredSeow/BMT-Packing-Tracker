@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMT Pack &amp; Stock: the BMT packing list and stock tracker</title>
+<meta name="description" content="Free, offline Android app with the unofficial BMT packing list from past recruits, a stock tracker for Tekong, and a 10pm stock check before lights out.">
+<meta name="theme-color" content="#222A3F">
+<link rel="icon" href="img/icon-192.png">
+<link rel="canonical" href="https://elfredseow.github.io/BMT-Packing-Tracker/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BMT Pack &amp; Stock">
+<meta property="og:description" content="Free, offline Android app with the unofficial BMT packing list from past recruits, a stock tracker for Tekong, and a 10pm stock check before lights out.">
+<meta property="og:url" content="https://elfredseow.github.io/BMT-Packing-Tracker/">
+<meta property="og:image" content="https://elfredseow.github.io/BMT-Packing-Tracker/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="fonts.css">
+<style>
+body{margin:0;background:#171C2A}
+a{color:#F0B9A8}a:hover{color:#F4F3FA}
+.btn-main:hover{background:#F4D0C4}
+.btn-ghost:hover{background:rgba(255,255,255,0.12)}
+</style>
+<style>html{scroll-behavior:smooth} img{max-width:100%}</style>
+<style>
+@media (max-width: 640px){
+  .topnav a[href^="#"]{display:none!important}
+  .hero-art{height:600px!important;flex-basis:100%!important}
+  .phone-back{display:none}
+  .phone-front{right:50%!important;transform:translateX(50%) rotate(3deg)!important;width:260px!important;top:20px!important}
+}
+</style>
+</head>
+<body>
+<div style="font-family: Nunito, system-ui, sans-serif; color: #F4F3FA; background: linear-gradient(180deg, #2E3654 0%, #222A3F 22%, #171C2A 60%, #141826 100%); min-height: 100vh; overflow: hidden">
+
+<!-- NAV -->
+<header style="max-width: 1200px; margin: 0 auto; padding: 24px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+  <a href="#top" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F4F3FA">
+    <span style="width: 44px; height: 44px; border-radius: 14px; background: rgba(240,185,168,0.18); border: 1px solid rgba(255,255,255,0.18); display: flex; align-items: center; justify-content: center">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6V5a4 4 0 0 1 8 0v1"/><rect x="4" y="6" width="16" height="15" rx="4"/><path d="m9 14 2 2 4-4"/></svg>
+    </span>
+    <span style="font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 20px; letter-spacing: 0.5px">BMT Pack &amp; Stock</span>
+  </a>
+  <nav class="topnav" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+    <a href="#features" class="btn-ghost" style="padding: 12px 16px; border-radius: 999px; color: #D8D7EE; text-decoration: none; font-weight: 700; font-size: 15px">Features</a>
+    <a href="#install" class="btn-ghost" style="padding: 12px 16px; border-radius: 999px; color: #D8D7EE; text-decoration: none; font-weight: 700; font-size: 15px">Install</a>
+    <a href="#faq" class="btn-ghost" style="padding: 12px 16px; border-radius: 999px; color: #D8D7EE; text-decoration: none; font-weight: 700; font-size: 15px">FAQ</a>
+    <a href="https://github.com/ElfredSeow/BMT-Packing-Tracker" class="btn-ghost" style="padding: 12px 18px; border-radius: 999px; color: #F4F3FA; text-decoration: none; font-weight: 800; font-size: 15px; border: 1px solid rgba(255,255,255,0.18)">GitHub</a>
+  </nav>
+</header>
+
+<!-- HERO -->
+<section id="top" style="position: relative; max-width: 1200px; margin: 0 auto; padding: 56px 24px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 48px">
+  <div style="flex: 1 1 480px; min-width: 0; position: relative; z-index: 2">
+    <div style="display: inline-flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px">
+      <span style="padding: 8px 14px; border-radius: 999px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); font-weight: 800; font-size: 13px; color: #D8D7EE">Free</span>
+      <span style="padding: 8px 14px; border-radius: 999px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); font-weight: 800; font-size: 13px; color: #D8D7EE">Works offline</span>
+      <span style="padding: 8px 14px; border-radius: 999px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); font-weight: 800; font-size: 13px; color: #D8D7EE">No account</span>
+    </div>
+    <h1 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(44px, 6vw, 76px); line-height: 0.98; letter-spacing: 0.5px">Pack right.<br>Never run out<br>in Tekong.</h1>
+    <div style="width: 64px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 24px 0"></div>
+    <p style="margin: 0; max-width: 520px; font-size: 20px; line-height: 1.55; color: #D8D7EE">The packing list past recruits wish they had, plus a stock tracker for your time in BMT. Every night at 10pm, before lights out, it tells you what's running low.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px">
+      <a href="https://github.com/ElfredSeow/BMT-Packing-Tracker/releases/tag/latest" class="btn-main" style="display: inline-flex; align-items: center; gap: 10px; padding: 18px 28px; border-radius: 999px; background: #F0B9A8; color: #2A1A1F; text-decoration: none; font-weight: 900; font-size: 18px">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        Download for Android
+      </a>
+      <a href="#features" class="btn-ghost" style="display: inline-flex; align-items: center; padding: 18px 26px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(27,33,53,0.46); color: #F4F3FA; text-decoration: none; font-weight: 800; font-size: 18px">See how it works</a>
+    </div>
+    <p style="margin: 16px 0 0; font-size: 14px; color: #A8A6C9">Free APK, about 5 MB. Android 8 and up. iPhone version planned.</p>
+  </div>
+
+  <div class="hero-art" style="flex: 1 1 460px; min-width: 0; position: relative; height: 680px">
+    <svg viewBox="0 0 560 680" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+      <circle cx="300" cy="250" r="150" fill="#F0B9A8" opacity="0.10"/>
+      <circle cx="300" cy="250" r="96" fill="#F0B9A8" opacity="0.16"/>
+      <circle cx="300" cy="250" r="58" fill="#F0B9A8"/>
+      <rect x="40" y="120" width="120" height="16" rx="8" fill="#A8A6C9" opacity="0.35"/>
+      <rect x="400" y="160" width="130" height="14" rx="7" fill="#A8A6C9" opacity="0.30"/>
+      <rect x="380" y="186" width="90" height="12" rx="6" fill="#A8A6C9" opacity="0.22"/>
+      <path d="M0 330 Q30 300 60 328 Q90 296 120 326 Q150 290 185 324 Q215 300 245 328 Q280 296 310 326 Q345 292 375 326 Q410 300 440 328 Q470 294 505 326 Q535 304 560 328 L560 360 L0 360Z" fill="#1B2135"/>
+      <rect x="0" y="356" width="560" height="324" fill="#1B2135" opacity="0.55"/>
+      <rect x="250" y="380" width="100" height="6" rx="3" fill="#F0B9A8" opacity="0.55"/>
+      <rect x="230" y="404" width="140" height="6" rx="3" fill="#F0B9A8" opacity="0.32"/>
+      <rect x="262" y="428" width="76" height="6" rx="3" fill="#F0B9A8" opacity="0.2"/>
+    </svg>
+    <div class="phone-back" style="position: absolute; left: 4%; top: 60px; width: 270px; border-radius: 40px; padding: 10px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 30px 60px rgba(8,10,20,0.55); transform: rotate(-5deg)">
+      <img loading="lazy" decoding="async" src="img/pack.webp" alt="Pack screen: 17 of 32 items packed, with Packed, Buy and Skip buttons on each item" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 30px">
+    </div>
+    <div class="phone-front" style="position: absolute; right: 2%; top: 0; width: 290px; border-radius: 42px; padding: 10px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 30px 60px rgba(8,10,20,0.55); transform: rotate(4deg)">
+      <img loading="lazy" decoding="async" src="img/home.webp" alt="Home screen: Used today, week 3 of BMT, and kit categories" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 32px">
+    </div>
+  </div>
+</section>
+
+<!-- NOTIFICATION STRIP -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 72px 24px 0">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 32px; padding: 32px; border-radius: 28px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px rgba(8,10,20,0.30)">
+    <div style="flex: 1 1 340px; min-width: 0">
+      <p style="margin: 0 0 8px; font-weight: 800; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; color: #F0B9A8">Every night, 10pm</p>
+      <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 36px; line-height: 1.05">Stock check before lights out</h2>
+      <p style="margin: 12px 0 0; font-size: 17px; line-height: 1.6; color: #D8D7EE">Your phone sends the reminder itself, so it still arrives with no signal or in airplane mode. Change the time in Settings.</p>
+    </div>
+    <div style="flex: 1 1 420px; min-width: 0; max-width: 520px; padding: 20px 22px; border-radius: 24px; background: rgba(37,44,68,0.96); border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 20px 40px rgba(8,10,20,0.45)">
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #A8A6C9; font-weight: 700">
+        <span style="width: 28px; height: 28px; border-radius: 9px; background: #F0B9A8; display: flex; align-items: center; justify-content: center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2A1A1F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6V5a4 4 0 0 1 8 0v1"/><rect x="4" y="6" width="16" height="15" rx="4"/></svg>
+        </span>
+        BMT Pack &amp; Stock · 10:00 PM
+      </div>
+      <p style="margin: 12px 0 4px; font-weight: 900; font-size: 18px">Stock check before lights out</p>
+      <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #D8D7EE">Low: Toothpaste, Detergent. Used today: 3 items. 2 clothes to wash.</p>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">How it works</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px">
+    <div style="padding: 32px; border-radius: 28px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22)">
+      <div style="font-weight: 900; font-style: italic; font-size: 56px; line-height: 1; color: #F0B9A8">1</div>
+      <h3 style="margin: 16px 0 8px; font-weight: 900; font-size: 24px">Pack from the list</h3>
+      <p style="margin: 0; font-size: 17px; line-height: 1.6; color: #D8D7EE">32 items past recruits recommend, each with a tip on why. Mark each one Packed, Buy or Skip, and add your own.</p>
+    </div>
+    <div style="padding: 32px; border-radius: 28px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22)">
+      <div style="font-weight: 900; font-style: italic; font-size: 56px; line-height: 1; color: #F0B9A8">2</div>
+      <h3 style="margin: 16px 0 8px; font-weight: 900; font-size: 24px">Move it into stock</h3>
+      <p style="margin: 0; font-size: 17px; line-height: 1.6; color: #D8D7EE">One tap turns everything you packed into tracked stock. Three tubes of toothpaste become three tubes to track, with nothing to type in again.</p>
+    </div>
+    <div style="padding: 32px; border-radius: 28px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22)">
+      <div style="font-weight: 900; font-style: italic; font-size: 56px; line-height: 1; color: #F0B9A8">3</div>
+      <h3 style="margin: 16px 0 8px; font-weight: 900; font-size: 24px">Log it, check at 10pm</h3>
+      <p style="margin: 0; font-size: 17px; line-height: 1.6; color: #D8D7EE">Tap to take 10% off a bottle or one off a count. At night, see what's low and plan what to bring back after book out.</p>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section id="features" style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">Built for BMT</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">The unofficial packing list</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Must bring, recruits recommend, nice to have, and what to leave at home.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"/><path d="M5 12h14"/><path d="M5 17h9"/><circle cx="18" cy="17" r="2"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">Shopping list built in</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Everything marked Buy collects in one filter, ready for your trip to the shops.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="3"/><path d="M8 13h8"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">Track bottles in %</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Each tap takes 10% off the open bottle. Empty ones disappear unless you set them as refillable.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">Book out countdown</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Counts down to book out and builds a home list of low items to buy and clothes to bring back.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">Week X of BMT</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Add your enlistment date to see days to go, then which week of BMT you're in.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
+      <h3 style="margin: 14px 0 6px; font-weight: 900; font-size: 20px">Backup and restore</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Save everything as one file and bring it back on a new phone.</p>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENS -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">A look inside</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="display: flex; gap: 24px; overflow-x: auto; padding-bottom: 16px">
+    <figure style="margin: 0; flex: 0 0 220px">
+      <div style="border-radius: 32px; padding: 8px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18)"><img loading="lazy" decoding="async" src="img/welcome.webp" alt="Welcome screen with enlistment date and reminder time" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 25px"></div>
+      <figcaption style="margin-top: 12px; font-weight: 800; font-size: 15px; color: #D8D7EE; text-align: center">Set up in a minute</figcaption>
+    </figure>
+    <figure style="margin: 0; flex: 0 0 220px">
+      <div style="border-radius: 32px; padding: 8px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18)"><img loading="lazy" decoding="async" src="img/pack.webp" alt="Pack screen with progress bar and filters" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 25px"></div>
+      <figcaption style="margin-top: 12px; font-weight: 800; font-size: 15px; color: #D8D7EE; text-align: center">Pack and tick off</figcaption>
+    </figure>
+    <figure style="margin: 0; flex: 0 0 220px">
+      <div style="border-radius: 32px; padding: 8px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18)"><img loading="lazy" decoding="async" src="img/home.webp" alt="Home screen showing what was used today" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 25px"></div>
+      <figcaption style="margin-top: 12px; font-weight: 800; font-size: 15px; color: #D8D7EE; text-align: center">See what you used today</figcaption>
+    </figure>
+    <figure style="margin: 0; flex: 0 0 220px">
+      <div style="border-radius: 32px; padding: 8px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18)"><img loading="lazy" decoding="async" src="img/category.webp" alt="Toiletries screen with bottle levels and a Use 10% button" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 25px"></div>
+      <figcaption style="margin-top: 12px; font-weight: 800; font-size: 15px; color: #D8D7EE; text-align: center">Tap to log use</figcaption>
+    </figure>
+    <figure style="margin: 0; flex: 0 0 220px">
+      <div style="border-radius: 32px; padding: 8px; background: #0F1320; border: 1px solid rgba(255,255,255,0.18)"><img loading="lazy" decoding="async" src="img/settings.webp" alt="Settings screen with nightly stock check reminder" style="display: block; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; border-radius: 25px"></div>
+      <figcaption style="margin-top: 12px; font-weight: 800; font-size: 15px; color: #D8D7EE; text-align: center">Your reminder, your time</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- COMPARE -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">Why this app</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="overflow-x: auto; border-radius: 24px; border: 1px solid rgba(255,255,255,0.18); background: rgba(27,33,53,0.46)">
+    <table style="width: 100%; min-width: 680px; border-collapse: collapse; font-size: 16px">
+      <thead>
+        <tr style="text-align: left">
+          <th style="padding: 20px 24px; font-weight: 800; color: #A8A6C9"></th>
+          <th style="padding: 20px 24px; font-weight: 900; color: #2A1A1F; background: #F0B9A8">BMT Pack &amp; Stock</th>
+          <th style="padding: 20px 24px; font-weight: 800; color: #D8D7EE">Travel packing apps</th>
+          <th style="padding: 20px 24px; font-weight: 800; color: #D8D7EE">Official NS apps</th>
+          <th style="padding: 20px 24px; font-weight: 800; color: #D8D7EE">Guide websites</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-top: 1px solid rgba(255,255,255,0.12)"><td style="padding: 18px 24px; font-weight: 700">BMT packing list with tips</td><td style="padding: 18px 24px; font-weight: 800; color: #F0B9A8">Yes</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #D8D7EE">Read only</td></tr>
+        <tr style="border-top: 1px solid rgba(255,255,255,0.12)"><td style="padding: 18px 24px; font-weight: 700">Tracks stock after enlistment</td><td style="padding: 18px 24px; font-weight: 800; color: #F0B9A8">Yes</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #A8A6C9">No</td></tr>
+        <tr style="border-top: 1px solid rgba(255,255,255,0.12)"><td style="padding: 18px 24px; font-weight: 700">Nightly stock reminder</td><td style="padding: 18px 24px; font-weight: 800; color: #F0B9A8">10pm, every night</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #A8A6C9">No</td><td style="padding: 18px 24px; color: #A8A6C9">No</td></tr>
+        <tr style="border-top: 1px solid rgba(255,255,255,0.12)"><td style="padding: 18px 24px; font-weight: 700">Works with no signal</td><td style="padding: 18px 24px; font-weight: 800; color: #F0B9A8">Fully</td><td style="padding: 18px 24px; color: #D8D7EE">Some</td><td style="padding: 18px 24px; color: #A8A6C9">Needs login</td><td style="padding: 18px 24px; color: #A8A6C9">No</td></tr>
+        <tr style="border-top: 1px solid rgba(255,255,255,0.12)"><td style="padding: 18px 24px; font-weight: 700">Account needed</td><td style="padding: 18px 24px; font-weight: 800; color: #F0B9A8">None</td><td style="padding: 18px 24px; color: #D8D7EE">Often</td><td style="padding: 18px 24px; color: #D8D7EE">Singpass</td><td style="padding: 18px 24px; color: #D8D7EE">None</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- PRIVACY -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: center; padding: 48px; border-radius: 32px; background: rgba(240,185,168,0.14); border: 1px solid rgba(255,255,255,0.18)">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#F0B9A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+    <div style="flex: 1 1 420px; min-width: 0">
+      <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 36px; line-height: 1.05">Your data stays on your phone</h2>
+      <p style="margin: 12px 0 0; font-size: 18px; line-height: 1.6; color: #D8D7EE">No sign-up, no server and no tracking. The app never needs the internet. Delete it and your data goes with it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section id="install" style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">Install on Android</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px">
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <div style="width: 44px; height: 44px; border-radius: 14px; background: #F0B9A8; color: #2A1A1F; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px">1</div>
+      <p style="margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: #F4F3FA">On your phone, open the <a href="https://github.com/ElfredSeow/BMT-Packing-Tracker/releases/tag/latest">Releases page</a>.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <div style="width: 44px; height: 44px; border-radius: 14px; background: #F0B9A8; color: #2A1A1F; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px">2</div>
+      <p style="margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: #F4F3FA">Tap the file ending in .apk to download it.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <div style="width: 44px; height: 44px; border-radius: 14px; background: #F0B9A8; color: #2A1A1F; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px">3</div>
+      <p style="margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: #F4F3FA">Open it. If asked, allow your browser to install apps.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(37,44,68,0.72); border: 1px solid rgba(255,255,255,0.18)">
+      <div style="width: 44px; height: 44px; border-radius: 14px; background: #F0B9A8; color: #2A1A1F; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px">4</div>
+      <p style="margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: #F4F3FA">Open BMT Pack &amp; Stock and tap Allow notifications.</p>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq" style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <h2 style="margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 48px; line-height: 1">Questions</h2>
+  <div style="width: 56px; height: 6px; border-radius: 6px; background: #F0B9A8; margin: 18px 0 40px"></div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px">
+    <div style="padding: 28px; border-radius: 24px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18)">
+      <h3 style="margin: 0 0 8px; font-weight: 900; font-size: 19px">Is this an official SAF app?</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">No. It's a free, unofficial app made from tips past recruits shared online. Always follow the packing list in your enlistment letter.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18)">
+      <h3 style="margin: 0 0 8px; font-weight: 900; font-size: 19px">Does it need internet?</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">No. Everything, including the 10pm reminder, works with no signal.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18)">
+      <h3 style="margin: 0 0 8px; font-weight: 900; font-size: 19px">Is there an iPhone version?</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Not yet. The app is built so an iPhone version can come later from the same code.</p>
+    </div>
+    <div style="padding: 28px; border-radius: 24px; background: rgba(27,33,53,0.46); border: 1px solid rgba(255,255,255,0.18)">
+      <h3 style="margin: 0 0 8px; font-weight: 900; font-size: 19px">Will updating erase my data?</h3>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #D8D7EE">Make a backup in Settings before you update, then restore it after. It takes a few seconds.</p>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 120px 24px 0">
+  <div style="position: relative; overflow: hidden; padding: 64px 32px; border-radius: 36px; text-align: center; background: linear-gradient(180deg, #3A4266 0%, #222A3F 100%); border: 1px solid rgba(255,255,255,0.18)">
+    <svg viewBox="0 0 400 200" style="position: absolute; left: 50%; top: -40px; width: 400px; height: 200px; transform: translateX(-50%)" aria-hidden="true"><circle cx="200" cy="100" r="90" fill="#F0B9A8" opacity="0.10"/><circle cx="200" cy="100" r="44" fill="#F0B9A8" opacity="0.35"/></svg>
+    <h2 style="position: relative; margin: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(36px, 5vw, 56px); line-height: 1">Enlisting soon?</h2>
+    <p style="position: relative; margin: 16px auto 0; max-width: 560px; font-size: 19px; line-height: 1.6; color: #D8D7EE">Get the list sorted tonight, and never be the one asking to borrow toothpaste.</p>
+    <a href="https://github.com/ElfredSeow/BMT-Packing-Tracker/releases/tag/latest" class="btn-main" style="position: relative; display: inline-flex; align-items: center; gap: 10px; margin-top: 32px; padding: 18px 32px; border-radius: 999px; background: #F0B9A8; color: #2A1A1F; text-decoration: none; font-weight: 900; font-size: 18px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+      Download for Android
+    </a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer style="max-width: 1200px; margin: 0 auto; padding: 64px 24px 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 1.6; color: #A8A6C9">
+  <p style="margin: 0; max-width: 640px">BMT Pack &amp; Stock is unofficial and not affiliated with MINDEF or the SAF. Packing tips come from past recruits on Reddit and NS guides.</p>
+  <p style="margin: 0">Free and open source (MIT) · <a href="https://github.com/ElfredSeow/BMT-Packing-Tracker">GitHub</a></p>
+</footer>
+
+</div>
+</body>
+</html>
