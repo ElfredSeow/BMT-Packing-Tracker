@@ -149,11 +149,29 @@
     '<g fill="#F3C9A0"><circle cx="262" cy="153.5" r="2.5"/><circle cx="286" cy="153.5" r="2.5"/><circle cx="310" cy="153.5" r="2.5"/><circle cx="334" cy="153.5" r="2.5"/><circle cx="358" cy="153.5" r="2.5"/></g>';
   var STRIP = DEFS + SKY + CLOUDS + SUN + SHORE + '<rect x="0" y="150" width="390" height="20" fill="url(#water)"/><g fill="#F0B9A8" fill-opacity="0.55"><rect x="115" y="155" width="30" height="3" rx="1.5"/><rect x="118" y="162" width="24" height="3" rx="1.5"/></g><g fill="#1C2236"><rect x="14" y="155" width="84" height="4" rx="2"/><rect x="24" y="162" width="60" height="4" rx="2"/><rect x="196" y="155" width="50" height="4" rx="2"/></g>';
 
+  /* Wide variant of the scene for tablets: same art, sky/water/shore/dock stretched sideways (x -345..735) so
+     nothing is scaled up or pixelated. CSS shows it at >= 700px and hides the phone svg. Own gradient ids. */
+  function wide(src) {
+    return src.replace(/url\(#(sky|shade|water)\)/g, 'url(#$1W)').replace(/id="(sky|shade|water)"/g, 'id="$1W"')
+      .replace(/x="0"( y="\d+") width="390"/g, 'x="-345"$1 width="1080"').replace('x2="390" y2="158"', 'x2="735" y2="158"');
+  }
+  var WCLOUDS = '<rect x="-300" y="84" width="84" height="12" rx="6" fill="#8F91C0" fill-opacity="0.45"/><rect x="-282" y="75" width="44" height="12" rx="6" fill="#8F91C0" fill-opacity="0.45"/>' +
+    '<rect x="-150" y="118" width="60" height="10" rx="5" fill="#8F91C0" fill-opacity="0.4"/><rect x="-60" y="62" width="70" height="12" rx="6" fill="#8F91C0" fill-opacity="0.35"/>' +
+    '<rect x="420" y="70" width="90" height="13" rx="6.5" fill="#8F91C0" fill-opacity="0.45"/><rect x="438" y="61" width="48" height="13" rx="6.5" fill="#8F91C0" fill-opacity="0.45"/>' +
+    '<rect x="560" y="104" width="70" height="11" rx="5.5" fill="#8F91C0" fill-opacity="0.4"/><rect x="660" y="78" width="60" height="11" rx="5.5" fill="#8F91C0" fill-opacity="0.35"/>';
+  var WSHORE = '<g fill="#3A3550"><circle cx="-8" cy="144" r="6"/><circle cx="-26" cy="143" r="7"/><circle cx="-44" cy="145" r="5"/><circle cx="-70" cy="143" r="8"/><circle cx="-92" cy="144" r="6"/><circle cx="-150" cy="145" r="5"/><circle cx="-170" cy="142" r="8"/><circle cx="-192" cy="144" r="6"/><circle cx="-214" cy="143" r="7"/><circle cx="-236" cy="145" r="5"/><circle cx="-262" cy="144" r="6"/><circle cx="-284" cy="142" r="8"/><circle cx="-308" cy="144" r="6"/><circle cx="-330" cy="143" r="7"/>' +
+    '<circle cx="404" cy="144" r="6"/><circle cx="424" cy="142" r="8"/><circle cx="446" cy="144" r="6"/><circle cx="470" cy="145" r="5"/><circle cx="520" cy="144" r="5"/><circle cx="540" cy="142" r="8"/><circle cx="562" cy="144" r="6"/><circle cx="584" cy="143" r="7"/><circle cx="606" cy="145" r="5"/><circle cx="630" cy="144" r="6"/><circle cx="652" cy="142" r="8"/><circle cx="676" cy="144" r="6"/><circle cx="698" cy="143" r="7"/><circle cx="720" cy="145" r="5"/></g>';
+  var WWATER = '<g fill="#1C2236"><rect x="-90" y="156" width="70" height="4" rx="2"/><rect x="-76" y="163" width="46" height="4" rx="2"/><rect x="-250" y="156" width="96" height="4" rx="2"/><rect x="-236" y="163" width="64" height="4" rx="2"/><rect x="-320" y="170" width="40" height="4" rx="2"/></g>';
+  var WDOCK = '<g stroke="#2A2640" stroke-linecap="round"><line x1="382" y1="158" x2="382" y2="170" stroke-width="2.5"/><line x1="406" y1="158" x2="406" y2="170" stroke-width="2.5"/><line x1="430" y1="158" x2="430" y2="170" stroke-width="2.5"/><line x1="454" y1="158" x2="454" y2="170" stroke-width="2.5"/><line x1="478" y1="158" x2="478" y2="170" stroke-width="2.5"/><line x1="502" y1="158" x2="502" y2="170" stroke-width="2.5"/><line x1="526" y1="158" x2="526" y2="170" stroke-width="2.5"/><line x1="550" y1="158" x2="550" y2="170" stroke-width="2.5"/><line x1="574" y1="158" x2="574" y2="170" stroke-width="2.5"/><line x1="598" y1="158" x2="598" y2="170" stroke-width="2.5"/><line x1="622" y1="158" x2="622" y2="170" stroke-width="2.5"/><line x1="646" y1="158" x2="646" y2="170" stroke-width="2.5"/><line x1="670" y1="158" x2="670" y2="170" stroke-width="2.5"/><line x1="694" y1="158" x2="694" y2="170" stroke-width="2.5"/><line x1="718" y1="158" x2="718" y2="170" stroke-width="2.5"/></g>' +
+    '<g fill="#F3C9A0"><circle cx="382" cy="153.5" r="2.5"/><circle cx="406" cy="153.5" r="2.5"/><circle cx="430" cy="153.5" r="2.5"/><circle cx="454" cy="153.5" r="2.5"/><circle cx="478" cy="153.5" r="2.5"/><circle cx="502" cy="153.5" r="2.5"/><circle cx="526" cy="153.5" r="2.5"/><circle cx="550" cy="153.5" r="2.5"/><circle cx="574" cy="153.5" r="2.5"/><circle cx="598" cy="153.5" r="2.5"/><circle cx="622" cy="153.5" r="2.5"/><circle cx="646" cy="153.5" r="2.5"/><circle cx="670" cy="153.5" r="2.5"/><circle cx="694" cy="153.5" r="2.5"/><circle cx="718" cy="153.5" r="2.5"/></g>';
   UI.lake = function (full, kids) {
     var box = UI.h('div', { class: 'lake' + (full ? '' : ' short') });
     var holder = document.createElement('div');
     holder.className = 'clip';
-    holder.innerHTML = '<svg class="scene" viewBox="0 0 390 ' + (full ? 260 : 170) + '" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">' + (full ? FULL : STRIP) + '</svg>';
+    var vh = full ? 260 : 170;
+    holder.innerHTML = '<svg class="scene s-phone" viewBox="0 0 390 ' + vh + '" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">' + (full ? FULL : STRIP) + '</svg>' +
+      '<svg class="scene s-wide" viewBox="-345 0 1080 ' + vh + '" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">' +
+      wide(full ? FULL : STRIP).replace('</defs>', '</defs>') + WCLOUDS + WSHORE + (full ? WWATER + WDOCK : '') + '</svg>';
     box.appendChild(holder);
     UI.append(box, kids);
     return box;

@@ -21,6 +21,8 @@
         else el = UI.screens.home(st, route);
       }
     }
+    // layout hook only: lets CSS shape each screen on tablets
+    if (el && el.classList) el.classList.add(welcome ? 's-welcome' : 's-' + route.name);
     view.textContent = '';
     view.appendChild(el);
     var app = document.getElementById('app'), old = app.querySelector('.tabbar');

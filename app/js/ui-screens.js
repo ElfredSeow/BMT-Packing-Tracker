@@ -40,7 +40,7 @@
       h('button', { type: 'button', class: 'round-btn glass gear', 'aria-label': 'Settings', onclick: function () { UI.go('#/settings'); } }, UI.icon('gear', 24)),
       h('span', { class: 'date', text: t.label || sel.dayLabel(sel.dayKey(new Date())) }),
       UI.headline('Used today')]));
-    var body = h('div', { class: 'body' });
+    var body = h('div', { class: 'body home-body' + (st.items.length ? ' has-kit' : '') });
     var tiles = h('div', { class: 'used-row' }), nudge = enlistNudge(st);
     if (nudge) body.appendChild(nudge);
     if (!st.items.length) {
@@ -67,7 +67,7 @@
       var chips = h('div', { class: 'chips' });
       t.restocked.slice(0, 2).forEach(function (r) { chips.appendChild(h('span', { class: 'chip flat', text: r.name + (r.units ? ' +' + r.units : '') + (r.isNew ? ' (new)' : '') })); });
       if (t.restocked.length > 2) chips.appendChild(h('span', { class: 'chip flat', text: '+' + (t.restocked.length - 2) + ' more' }));
-      body.appendChild(h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [h('span', { class: 'sec-label', text: 'Brought in' + (total ? ' · ' + total : '') }), chips]));
+      body.appendChild(h('div', { class: 'brought', style: 'display:flex;flex-direction:column;gap:6px' }, [h('span', { class: 'sec-label', text: 'Brought in' + (total ? ' · ' + total : '') }), chips]));
     }
     if (t.low.length) {
       var first = t.low[0];
@@ -75,7 +75,7 @@
         h('span', { class: 't', text: '· ' + first.name + ' · ' + sel.amountText(first) + (t.low.length > 1 ? ' +' + (t.low.length - 1) + ' more' : '') }), UI.icon('chevron', 22, '#fff')]));
     }
     body.appendChild(bookoutCard(st));
-    if (st.items.length) body.appendChild(h('span', { class: 'sec-label', style: 'margin-top:2px', text: 'Your kit · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
+    if (st.items.length) body.appendChild(h('span', { class: 'sec-label kit-label', style: 'margin-top:2px', text: 'Your kit · ' + st.items.length + ' ' + UI.plural(st.items.length, 'item') }));
     var kit = h('div', { class: 'kit' });
     if (!st.items.length) kit = null;
     if (kit) sel.categories(st).forEach(function (c) {
@@ -857,6 +857,7 @@
         h('span', { class: 'sub', text: mode === 'inbmt' ? 'The Add tab replaces Pack.' : 'Switch to Already in BMT once you enlist.' })]),
       h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 's-enlist', text: 'Enlistment date' }), ef,
         h('span', { class: 'sub', text: weekText(st) || 'Optional. Shows your BMT week on Home.' })]),
+      h('a', { class: 'set-row set-link', href: '#/stockup' }, [h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Add what you have' }), h('span', { class: 'sub', text: 'Quick-add common items to your stock' })]), UI.icon('chevron', 22)]),
       h('a', { class: 'set-row set-link', href: '#/bookout' }, [h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Book out' }), h('span', { class: 'sub', text: trip ? trip.label : 'Countdown and home list' })]), UI.icon('chevron', 22)])]));
     /* Your data */
     var fileIn = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', 'aria-label': 'Choose a backup file', onchange: function () {

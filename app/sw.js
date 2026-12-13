@@ -1,7 +1,7 @@
 /* BMT Pack & Stock service worker. Bump VERSION to roll the caches. Optional: the native app does not need it. */
 'use strict';
 
-var VERSION = 'v6';
+var VERSION = 'v7';
 var CACHE = 'bmtpack-static-' + VERSION;
 var PRECACHE = [
   '/',
