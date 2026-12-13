@@ -89,10 +89,13 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
+        # Optional copy for the Actions tab. The Release below is the real download, so a full storage quota must not block it.
+        continue-on-error: true
         with:
           name: ${{ steps.ver.outputs.file }}
           path: ${{ steps.ver.outputs.file }}
           if-no-files-found: error
+          retention-days: 3
 
       - name: Publish release (tag build)
         if: startsWith(github.ref, 'refs/tags/v')
