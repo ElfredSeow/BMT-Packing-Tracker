@@ -36,6 +36,8 @@
     document.title = st.title || 'BMT Pack & Stock';
     if (UI.logDyn) UI.refreshLog();
     if (UI.picker) UI.refreshPicker();
+    // Tutorial: once, right after the welcome screen (also if the app was closed during it).
+    if (st.ready && st.profile && st.profile.onboarded && st.profile.tutorialDone === false && !UI.tut && UI.openTutorial) UI.openTutorial(UI.mode(st));
   };
 
   function start() {

@@ -9,8 +9,7 @@
   var GROUPS = [
     { key: 'must', label: 'Must bring', hint: 'Check these against your enlistment letter.' },
     { key: 'recommend', label: 'Recruits recommend', hint: 'Things past recruits say they were glad to have.' },
-    { key: 'nice', label: 'Nice to have', hint: 'Useful, but skip them if your bag is full.' },
-    { key: 'leave', label: 'Leave at home', hint: 'Most people overpack. These stay home.' }
+    { key: 'nice', label: 'Nice to have', hint: 'Useful, but skip them if your bag is full.' }
   ];
 
   function S(category, kind, qty, unit) { return { category: category, kind: kind, qty: qty, unit: unit || '' }; }
@@ -33,7 +32,7 @@
     // Recruits recommend
     { id: 'underwear', group: 'recommend', name: 'Underwear', qty: '7-12 pairs', tip: 'The most repeated tip in Reddit packing threads. Laundry days are not every day.', stock: S('Clothing', 'count', 10, 'pair') },
     { id: 'hangers', group: 'recommend', name: 'Hangers and clips', qty: '6-10', tip: 'For drying clothes after washing. Clips stop them blowing away.', stock: null },
-    { id: 'power-banks', group: 'recommend', name: 'Power banks', qty: '2', tip: 'Recruits cannot charge at the wall sockets in Tekong. Two get you through confinement week.', stock: null },
+    { id: 'power-banks', group: 'recommend', name: 'Power banks', qty: '2', tip: 'Charging points are scarce in Tekong. Two get you through confinement.', stock: null },
     { id: 'detergent', group: 'recommend', name: 'Powdered detergent', qty: '1 pack', tip: 'Powder, not liquid: liquid leaks in your bag. Pour it into a plastic bottle.', stock: S('Supplies', 'levels', 1, 'pack') },
     { id: 'toilet-paper', group: 'recommend', name: 'Toilet paper', qty: '2-3 rolls', tip: 'Recruits find the issued rolls thin.', stock: S('Toiletries', 'count', 3, 'roll') },
     { id: 'prickly-heat', group: 'recommend', name: 'Prickly heat powder', qty: '1 bottle', tip: 'Helps with heat rash and itchy skin in the Tekong heat.', stock: S('Skincare', 'levels', 1, 'bottle') },
@@ -52,20 +51,10 @@
     { id: 'lip-balm', group: 'nice', name: 'Lip balm', qty: '1', tip: 'Lips crack in the sun and wind.', stock: S('Skincare', 'levels', 1, 'stick') },
     { id: 'sunblock', group: 'nice', name: 'Sunblock', qty: '1 bottle', tip: 'Long hours outdoors.', stock: S('Skincare', 'levels', 1, 'bottle') },
     { id: 'small-towel', group: 'nice', name: 'Small towel', qty: '1', tip: 'For sweat during training. Dries faster than a big one.', stock: S('Clothing', 'count', 1, 'towel') },
-    { id: 'religious-item', group: 'nice', name: 'Religious item', qty: '1', tip: 'If it brings you comfort, bring it.', stock: null },
-
-    // Leave at home (info only)
-    { id: 'no-valuables', group: 'leave', name: 'Expensive watches, jewellery and gadgets', qty: '', tip: 'The best BMT item is one you do not mind getting wrecked.', stock: null },
-    { id: 'no-alarm-clock', group: 'leave', name: 'Alarm clock', qty: '', tip: 'Most recruits use their phone as the alarm.', stock: null },
-    { id: 'no-liquid-detergent', group: 'leave', name: 'Liquid detergent', qty: '', tip: 'It leaks. Bring powder instead.', stock: null },
-    { id: 'no-just-in-case', group: 'leave', name: '"Just in case" extras', qty: '', tip: 'Most people overpack. You can bring more after your first book out.', stock: null }
+    { id: 'religious-item', group: 'nice', name: 'Religious item', qty: '1', tip: 'If it brings you comfort, bring it.', stock: null }
   ];
 
-  var ISSUED = {
-    title: 'SAF issues these. Do not buy them',
-    text: 'Your uniforms, combat boots, PT kit and field gear are issued to you in BMT. Check the official SAF list of issued items before buying any of them.',
-    url: 'https://isomer-user-content.by.gov.sg/136/0ea5bf28-257c-479d-a842-6d3a734cc622/list-of-items-issued-saf.pdf'
-  };
+  var ISSUED = { text: 'Uniforms, boots and field gear are issued in BMT. Do not buy them.' };
 
   var DISCLAIMER = 'This is an unofficial list made from tips past recruits shared online. Always follow the packing list in your enlistment letter.';
 

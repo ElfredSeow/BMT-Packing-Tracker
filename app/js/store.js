@@ -77,9 +77,10 @@
   function validLog(x) { return x && typeof x.id === 'string' && typeof x.text === 'string'; }
 
   /* ---------- profile + packing normalisation ---------- */
-  var PACK_STATUSES = ['todo', 'packed', 'buy', 'skip'];
+  var PACK_STATUSES = ['todo', 'packed', 'buy'];
+  var MODES = ['prepack', 'inbmt'];
   var CUSTOM_GROUPS = ['must', 'recommend', 'nice'];
-  function defaultProfile() { return { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false }; }
+  function defaultProfile() { return { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false, mode: null, tutorialDone: false, enlistNudgeDismissed: false }; }
   function validDate(v) {
     if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
     var d = new Date(v + 'T00:00:00Z');
@@ -88,8 +89,11 @@
   function validTime(v) { return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v); }
   function normProfile(p) {
     var d = defaultProfile(); p = p && typeof p === 'object' ? p : {};
+    var onboarded = p.onboarded === true, mode = MODES.indexOf(p.mode) > -1 ? p.mode : null, tut = p.tutorialDone === true;
+    // v1.0 profiles (onboarded, no mode) become 'prepack' and never see the new tutorial.
+    if (!mode && onboarded) { mode = 'prepack'; tut = true; }
     return { enlistDate: validDate(p.enlistDate) ? p.enlistDate : null, reminderOn: typeof p.reminderOn === 'boolean' ? p.reminderOn : d.reminderOn,
-      reminderTime: validTime(p.reminderTime) ? p.reminderTime : d.reminderTime, onboarded: p.onboarded === true };
+      reminderTime: validTime(p.reminderTime) ? p.reminderTime : d.reminderTime, onboarded: onboarded, mode: mode, tutorialDone: tut, enlistNudgeDismissed: p.enlistNudgeDismissed === true };
   }
   function normStock(s) {
     if (!s || typeof s !== 'object') return null;
@@ -106,7 +110,7 @@
       if (!x || typeof x.id !== 'string' || !x.id || seen[x.id]) return null;
       var custom = x.custom ? normCustom(x.custom) : null;
       if (x.custom && !custom) return null;
-      var st = PACK_STATUSES.indexOf(x.status) > -1 || x.status === 'hidden' ? x.status : 'todo';
+      var st = PACK_STATUSES.indexOf(x.status) > -1 || x.status === 'hidden' ? x.status : (x.status === 'skip' ? 'hidden' : 'todo');
       if (custom && st === 'hidden') st = 'todo';
       seen[x.id] = 1;
       return { id: x.id, status: st, moved: x.moved === true, custom: custom };
@@ -442,6 +446,13 @@
     }
     if (patch.reminderOn !== undefined) p.reminderOn = patch.reminderOn === true;
     if (patch.onboarded !== undefined) p.onboarded = patch.onboarded === true;
+    if (patch.mode !== undefined) {
+      if (patch.mode === null) p.mode = null;
+      else if (MODES.indexOf(patch.mode) > -1) p.mode = patch.mode;
+      else return { ok: false, message: 'Not a valid mode' };
+    }
+    if (patch.tutorialDone !== undefined) p.tutorialDone = patch.tutorialDone === true;
+    if (patch.enlistNudgeDismissed !== undefined) p.enlistNudgeDismissed = patch.enlistNudgeDismissed === true;
     S.profile = p;
     persist();
     return { ok: true };
@@ -453,11 +464,11 @@
     if (e.custom || e.status !== 'todo' || e.moved) S.packing = S.packing.concat([e]);
   }
   function setPackStatus(id, status) {
+    if (status === 'skip') return hidePackItem(id);
     if (PACK_STATUSES.indexOf(status) < 0) return { ok: false, message: 'Not a valid status' };
     var seedItem = seedById(id), e = packEntry(id);
     if (!seedItem && !(e && e.custom)) return { ok: false, message: 'Item not found' };
     if (e && e.status === 'hidden') return { ok: false, message: 'Item not found' };
-    if (seedItem && seedItem.group === 'leave') return { ok: false, message: 'That one stays at home' };
     var cur = e ? e.status : 'todo';
     var next = cur === status ? 'todo' : status;
     putPack({ id: id, status: next, moved: !!(e && e.moved), custom: e ? e.custom : null });
@@ -501,7 +512,7 @@
     seed().forEach(function (it) {
       var e = byId[it.id];
       if (e && e.status === 'hidden') return;
-      out.push({ id: it.id, name: it.name, qty: it.qty || '', tip: it.tip || '', group: it.group, status: it.group === 'leave' ? 'todo' : (e ? e.status : 'todo'),
+      out.push({ id: it.id, name: it.name, qty: it.qty || '', tip: it.tip || '', group: it.group, status: e ? e.status : 'todo',
         moved: !!(e && e.moved), hasStock: !!it.stock, custom: null, stock: it.stock || null });
     });
     (state.packing || []).forEach(function (e) {
@@ -513,10 +524,10 @@
   }
   function selPacking(state) {
     state = state || getState();
-    var all = packItems(state), counts = { total: 0, packed: 0, buy: 0, skip: 0, todo: 0 }, toMove = 0;
+    var all = packItems(state), counts = { total: 0, packed: 0, buy: 0, todo: 0 }, toMove = 0;
     var groups = seedGroups().map(function (g) {
       var items = all.filter(function (x) { return x.group === g.key; });
-      if (g.key !== 'leave') items.forEach(function (x) {
+      items.forEach(function (x) {
         counts.total++; counts[x.status]++;
         if (x.status === 'packed' && !x.moved && x.hasStock) toMove++;
       });
@@ -530,21 +541,62 @@
     var k = String(name).trim().toLowerCase();
     return S.items.filter(function (i) { return i.name.trim().toLowerCase() === k; })[0];
   }
+  // Add n of a stock spec to the kit: merge into a same-name item or create a new one.
+  function stockInto(name, st, n) {
+    var ex = findByName(name);
+    if (ex) {
+      if (ex.kind === 'count') {
+        var a = ex.qty === null ? 0 : ex.qty;
+        apply(ex, { qty: a + n }, ex.name + ' on hand ' + a + ' → ' + (a + n) + unitSfx(ex), 'restock', n, false);
+      } else {
+        var lv = ex.levels.slice(); for (var k = 0; k < n; k++) lv.push(100);
+        apply(ex, { levels: lv }, ex.name + (n === 1 ? ' new container added (100%)' : ' ' + n + ' new containers added (100%)'), 'restock', n, false);
+      }
+    } else {
+      addItem({ name: name, category: st.category, kind: st.kind, unit: st.unit, count: n });
+    }
+  }
+  function addStarterStock(list) {
+    var c = 0;
+    (Array.isArray(list) ? list : []).forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      var n = Math.round(Number(r.qty));
+      if (!isFinite(n) || n < 1) return;
+      n = Math.min(n, 99);
+      var name, st;
+      if (typeof r.id === 'string' && r.id) {
+        var sd = seedById(r.id);
+        if (!sd || !sd.stock) return;
+        name = sd.name; st = sd.stock;
+      } else {
+        name = String(r.name || '').trim().slice(0, 40);
+        if (!name) return;
+        st = { category: CATS.indexOf(r.category) > -1 ? r.category : 'Supplies', kind: r.kind === 'count' ? 'count' : 'levels', unit: String(r.unit || '').trim().slice(0, 20) };
+      }
+      stockInto(name, st, n);
+      c++;
+    });
+    if (c) persist();
+    return { ok: true, added: c, message: c ? 'Added ' + c + (c === 1 ? ' item' : ' items') + ' to your stock' : 'Nothing to add' };
+  }
+  // Every PACKLIST item that can be stock, grouped by category (CATS order), with how many the kit already has.
+  function selStarterList(state) {
+    state = state || getState();
+    var items = (state && state.items) || [], groups = [];
+    CATS.forEach(function (cat) {
+      var rows = seed().filter(function (x) { return x.stock && x.stock.category === cat; }).map(function (x) {
+        var k = x.name.trim().toLowerCase(), ex = items.filter(function (i) { return i.name.trim().toLowerCase() === k; })[0], have = 0;
+        if (ex) have = ex.kind === 'count' ? (ex.qty || 0) : ex.levels.length;
+        return { id: x.id, name: x.name, unit: x.stock.unit, kind: x.stock.kind, have: have };
+      });
+      if (rows.length) groups.push({ category: cat, items: rows });
+    });
+    return groups;
+  }
   function movePackedToStock() {
     var todo = packItems(getState()).filter(function (x) { return x.status === 'packed' && !x.moved && x.stock; });
     todo.forEach(function (x) {
-      var n = Math.max(1, x.stock.qty), ex = findByName(x.name);
-      if (ex) {
-        if (ex.kind === 'count') {
-          var a = ex.qty === null ? 0 : ex.qty;
-          apply(ex, { qty: a + n }, ex.name + ' on hand ' + a + ' → ' + (a + n) + unitSfx(ex), 'restock', n, false);
-        } else {
-          var lv = ex.levels.slice(); for (var k = 0; k < n; k++) lv.push(100);
-          apply(ex, { levels: lv }, ex.name + (n === 1 ? ' new container added (100%)' : ' ' + n + ' new containers added (100%)'), 'restock', n, false);
-        }
-      } else {
-        addItem({ name: x.name, category: x.stock.category, kind: x.stock.kind, unit: x.stock.unit, count: n });
-      }
+      stockInto(x.name, x.stock, Math.max(1, x.stock.qty));
       var e = packEntry(x.id);
       putPack({ id: x.id, status: 'packed', moved: true, custom: e ? e.custom : null });
     });
@@ -964,11 +1016,11 @@
     addNote: addNote, deleteNote: deleteNote, editNote: editNote,
     setBookout: setBookout, setBookin: setBookin, endTrip: endTrip, toggleHome: toggleHome, addHome: addHome, deleteHome: deleteHome,
     setProfile: setProfile, setPackStatus: setPackStatus, addPackItem: addPackItem, hidePackItem: hidePackItem, resetPacking: resetPacking,
-    movePackedToStock: movePackedToStock, exportBackup: exportBackup, importBackup: importBackup, resetAll: resetAll,
+    movePackedToStock: movePackedToStock, addStarterStock: addStarterStock, exportBackup: exportBackup, importBackup: importBackup, resetAll: resetAll,
     sel: { status: status, total: total, headroom: headroom, nextIndex: nextIndex, iconKey: iconKey, unitWord: unitWord,
       amountText: amountText, classify: classify, dayKey: dayKey, dayLabel: dayLabel, today: today, history: history,
       categories: categories, frequent: frequent, search: search, recentFor: recentFor,
       notesFor: notesFor, noteCount: noteCount, trip: trip, homeList: selHomeList,
-      packing: selPacking, week: selWeek, nightly: selNightly }
+      packing: selPacking, starterList: selStarterList, week: selWeek, nightly: selNightly }
   };
 })();

@@ -52,11 +52,11 @@ test('first launch: ready at once, empty kit, default title/profile, all packing
   assert.equal(st.ready, true); assert.equal(st.booting, false); assert.equal(st.netErr, false); assert.equal(st.loadError, null);
   assert.equal(st.title, 'BMT Pack & Stock');
   assert.deepEqual(st.items, []); assert.deepEqual(st.log, []); assert.deepEqual(st.packing, []);
-  assert.deepEqual(st.profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false });
+  assert.deepEqual(st.profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
   const p = env.Store.sel.packing(env.Store.getState());
-  assert.deepEqual(plain(p.groups.map((g) => g.key)), ['must', 'recommend', 'nice', 'leave']);
-  const total = env.win.PACKLIST.items.filter((i) => i.group !== 'leave').length;
-  assert.deepEqual(plain(p.counts), { total, packed: 0, buy: 0, skip: 0, todo: total });
+  assert.deepEqual(plain(p.groups.map((g) => g.key)), ['must', 'recommend', 'nice']);
+  const total = env.win.PACKLIST.items.length;
+  assert.deepEqual(plain(p.counts), { total, packed: 0, buy: 0, todo: total });
   assert.equal(p.toMove, 0);
   assert.ok(p.groups.every((g) => g.items.every((i) => i.status === 'todo' && i.moved === false)));
   const nric = p.groups[0].items.find((i) => i.id === 'nric');
@@ -634,9 +634,13 @@ test('endTrip clears both dates but keeps the rows', () => {
 test('setProfile merges, validates and saves', () => {
   const env = makeEnv(); env.Store.init();
   assert.equal(env.Store.setProfile({ enlistDate: '2026-12-15', onboarded: true }).ok, true);
-  assert.deepEqual(S(env).profile, { enlistDate: '2026-12-15', reminderOn: true, reminderTime: '22:00', onboarded: true });
+  assert.deepEqual(S(env).profile, { enlistDate: '2026-12-15', reminderOn: true, reminderTime: '22:00', onboarded: true, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
   assert.equal(env.Store.setProfile({ reminderOn: false, reminderTime: '21:30' }).ok, true);
-  assert.deepEqual(S(env).profile, { enlistDate: '2026-12-15', reminderOn: false, reminderTime: '21:30', onboarded: true });
+  assert.deepEqual(S(env).profile, { enlistDate: '2026-12-15', reminderOn: false, reminderTime: '21:30', onboarded: true, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
+  assert.equal(env.Store.setProfile({ mode: 'inbmt', tutorialDone: true }).ok, true);
+  assert.equal(S(env).profile.mode, 'inbmt'); assert.equal(S(env).profile.tutorialDone, true);
+  assert.equal(env.Store.setProfile({ mode: 'weird' }).ok, false); assert.equal(S(env).profile.mode, 'inbmt');
+  env.Store.setProfile({ mode: null }); assert.equal(S(env).profile.mode, null);
   assert.equal(env.Store.setProfile({ enlistDate: '15/12/2026' }).ok, false);
   assert.equal(env.Store.setProfile({ enlistDate: '2026-02-31' }).ok, false);
   assert.equal(env.Store.setProfile({ reminderTime: '25:00' }).ok, false);
@@ -657,20 +661,21 @@ test('setPackStatus sets, toggles back to todo, and stores only non-default entr
   assert.equal(PACK(env).counts.packed, 1);
   env.Store.setPackStatus('nric', 'packed');
   assert.equal(packItem(env, 'nric').status, 'todo'); assert.deepEqual(S(env).packing, []);
-  env.Store.setPackStatus('nric', 'buy'); env.Store.setPackStatus('cash', 'skip');
-  assert.deepEqual(plain(PACK(env).counts), { total: PACK(env).counts.total, packed: 0, buy: 1, skip: 1, todo: PACK(env).counts.total - 2 });
+  env.Store.setPackStatus('nric', 'buy'); env.Store.setPackStatus('cash', 'skip');   // skip is gone: it hides the item
+  assert.equal(packItem(env, 'cash'), undefined);
+  assert.deepEqual(plain(PACK(env).counts), { total: PACK(env).counts.total, packed: 0, buy: 1, todo: PACK(env).counts.total - 1 });
+  assert.equal(PACK(env).counts.total, env.win.PACKLIST.items.length - 1);
   env.Store.setPackStatus('nric', 'packed');   // switching straight from buy to packed
   assert.equal(packItem(env, 'nric').status, 'packed');
   assert.equal(env.saved().packing.length, 2);
   assert.equal(env.Store.setPackStatus('nric', 'hidden').ok, false);
   assert.equal(env.Store.setPackStatus('nope', 'packed').ok, false);
-  assert.equal(env.Store.setPackStatus('no-valuables', 'packed').ok, false, 'leave items have no status');
 });
 test('addPackItem adds a custom item; hidePackItem hides a seed item and deletes a custom one', () => {
   const env = makeEnv(); env.Store.init();
   const base = PACK(env).counts.total;
   assert.equal(env.Store.addPackItem({ name: '   ', group: 'must' }).ok, false);
-  assert.equal(env.Store.addPackItem({ name: 'x', group: 'leave' }).ok, false);
+  assert.equal(env.Store.addPackItem({ name: 'x', group: 'leave' }).ok, false, 'leave is not a group any more');
   const r = env.Store.addPackItem({ name: '  Lucky charm ', qty: '2 pcs', group: 'nice', category: 'Supplies', kind: 'count', unit: 'piece' });
   assert.equal(r.ok, true); assert.ok(r.id);
   const it = packItem(env, r.id);
@@ -766,11 +771,85 @@ test('movePackedToStock handles custom items', () => {
   assert.equal(S(env).packing[0].moved, true);
 });
 
+/* ---------- v1.1: mode, migration, skip, starter stock ---------- */
+test('migration: an old saved profile (onboarded, no mode) becomes prepack with the tutorial done', () => {
+  const env = boot({ items: [], profile: { enlistDate: '2026-12-15', reminderOn: true, reminderTime: '22:00', onboarded: true } });
+  assert.equal(S(env).profile.mode, 'prepack'); assert.equal(S(env).profile.tutorialDone, true); assert.equal(S(env).profile.onboarded, true);
+  const kept = boot({ items: [], profile: { onboarded: true, mode: 'inbmt' } });
+  assert.equal(S(kept).profile.mode, 'inbmt'); assert.equal(S(kept).profile.tutorialDone, false);
+});
+test('fresh install: mode null, tutorial not done; not-yet-onboarded old profile stays null', () => {
+  const env = makeEnv(); env.Store.init();
+  assert.equal(S(env).profile.mode, null); assert.equal(S(env).profile.tutorialDone, false);
+  const old = boot({ items: [], profile: { onboarded: false } });
+  assert.equal(S(old).profile.mode, null); assert.equal(S(old).profile.tutorialDone, false);
+});
+test("a saved 'skip' entry loads as hidden and is excluded from counts", () => {
+  const env = boot({ items: [], packing: [{ id: 'cash', status: 'skip', moved: false, custom: null }, { id: 'nric', status: 'packed', moved: false, custom: null }] });
+  assert.equal(S(env).packing.find((e) => e.id === 'cash').status, 'hidden');
+  assert.equal(packItem(env, 'cash'), undefined);
+  assert.deepEqual(plain(PACK(env).counts), { total: env.win.PACKLIST.items.length - 1, packed: 1, buy: 0, todo: env.win.PACKLIST.items.length - 2 });
+});
+test('PACKLIST has no leave group, and issued is one short line', () => {
+  const env = makeEnv();
+  assert.ok(!env.win.PACKLIST.groups.some((g) => g.key === 'leave'));
+  assert.ok(!env.win.PACKLIST.items.some((i) => i.group === 'leave'));
+  assert.equal(env.win.PACKLIST.issued.text, 'Uniforms, boots and field gear are issued in BMT. Do not buy them.');
+  env.win.PACKLIST.items.forEach((i) => assert.ok(i.tip.length <= 90, i.id));
+});
+test('addStarterStock creates new items (count and levels) and logs restocks', () => {
+  const env = makeEnv(); env.Store.init();
+  const r = env.Store.addStarterStock([{ id: 'underwear', qty: 8 }, { id: 'toothpaste', qty: 2 }]);
+  assert.equal(r.ok, true); assert.equal(r.message, 'Added 2 items to your stock');
+  const u = S(env).items.find((i) => i.name === 'Underwear'), t = S(env).items.find((i) => i.name === 'Toothpaste');
+  assert.equal(u.kind, 'count'); assert.equal(u.qty, 8); assert.equal(u.category, 'Clothing'); assert.equal(u.unit, 'pair');
+  assert.equal(t.kind, 'levels'); assert.deepEqual(t.levels, [100, 100]); assert.equal(t.unit, 'tube');
+  assert.equal(S(env).log.filter((l) => l.kind === 'add').length, 2, 'new items log as add, like movePackedToStock');
+  assert.equal(env.saved().items.length, 2);
+  assert.equal(env.Store.addStarterStock([{ id: 'panadol', qty: 1 }]).message, 'Added 1 item to your stock');
+});
+test('addStarterStock merges into an existing same-name item', () => {
+  const env = withItems([
+    mk({ id: 'toothpaste', name: 'TOOTHPASTE', levels: [40], order: 1 }),
+    mk({ id: 'pen', name: 'pens', category: 'Supplies', kind: 'count', levels: [], qty: 1, unit: 'pen', order: 2 })]);
+  env.Store.addStarterStock([{ id: 'toothpaste', qty: 3 }, { id: 'pens', qty: 4 }]);
+  assert.deepEqual(item(env, 'toothpaste').levels, [40, 100, 100, 100]);
+  assert.equal(item(env, 'pen').qty, 5);
+  assert.equal(S(env).items.length, 2);
+});
+test('addStarterStock ignores qty 0, unknown ids and non-stock items; handles custom rows', () => {
+  const env = makeEnv(); env.Store.init();
+  const r = env.Store.addStarterStock([{ id: 'underwear', qty: 0 }, { id: 'nope', qty: 2 }, { id: 'nric', qty: 1 }, { id: 'pens', qty: -1 }]);
+  assert.equal(r.ok, true); assert.equal(r.message, 'Nothing to add'); assert.deepEqual(S(env).items, []);
+  assert.equal(env.Store.addStarterStock(undefined).ok, true);
+  const c = env.Store.addStarterStock([{ name: ' Foot powder ', category: 'Skincare', kind: 'levels', unit: 'bottle', qty: 2 }, { name: 'Socks', category: 'Clothing', kind: 'count', unit: 'pair', qty: 5 }, { name: '  ', qty: 3 }]);
+  assert.equal(c.message, 'Added 2 items to your stock');
+  const f = S(env).items.find((i) => i.name === 'Foot powder'), k = S(env).items.find((i) => i.name === 'Socks');
+  assert.deepEqual(f.levels, [100, 100]); assert.equal(f.unit, 'bottle'); assert.equal(f.category, 'Skincare');
+  assert.equal(k.qty, 5); assert.equal(k.kind, 'count');
+  assert.equal(S(env).items.length, 2);
+});
+test('sel.starterList groups stock items by category and reports have', () => {
+  const env = withItems([
+    mk({ id: 'toothpaste', name: 'toothpaste', levels: [40, 100], order: 1 }),
+    mk({ id: 'u', name: 'Underwear', category: 'Clothing', kind: 'count', levels: [], qty: 6, order: 2 })]);
+  const list = plain(env.Store.sel.starterList(env.Store.getState()));
+  const stockItems = env.win.PACKLIST.items.filter((i) => i.stock);
+  assert.equal(list.reduce((n, g) => n + g.items.length, 0), stockItems.length);
+  list.forEach((g) => g.items.forEach((i) => assert.equal(stockItems.find((x) => x.id === i.id).stock.category, g.category)));
+  assert.ok(!list.some((g) => g.items.some((i) => i.id === 'nric')));
+  const all = list.flatMap((g) => g.items);
+  assert.deepEqual(all.find((i) => i.id === 'toothpaste'), { id: 'toothpaste', name: 'Toothpaste', unit: 'tube', kind: 'levels', have: 2 });
+  assert.equal(all.find((i) => i.id === 'underwear').have, 6);
+  assert.equal(all.find((i) => i.id === 'panadol').have, 0);
+  assert.deepEqual(list.map((g) => g.category), ['Toiletries', 'Skincare', 'Remedies', 'Clothing', 'Supplies']);
+});
+
 /* ---------- backup ---------- */
 test('exportBackup -> importBackup round trip restores everything', () => {
   const a = withItems([mk({ levels: [100, 50] }), mk({ id: 'k', name: 'K', kind: 'count', levels: [], qty: 2, order: 2 })]);
   a.Store.useOne('thing'); a.Store.addNote('thing', 'remember'); a.Store.setTitle('My kit'); a.Store.setBookout(BO); a.Store.addHome('buy snacks');
-  a.Store.setProfile({ enlistDate: '2026-12-15', reminderTime: '21:00', onboarded: true });
+  a.Store.setProfile({ enlistDate: '2026-12-15', reminderTime: '21:00', onboarded: true, mode: 'inbmt', tutorialDone: true });
   a.Store.setPackStatus('nric', 'packed'); a.Store.setPackStatus('cash', 'buy'); a.Store.addPackItem({ name: 'Mine', group: 'must' });
   const text = a.Store.exportBackup();
   const meta = JSON.parse(text);
@@ -783,6 +862,7 @@ test('exportBackup -> importBackup round trip restores everything', () => {
   assert.deepEqual(b.saved().packing, x.packing);
   const again = makeEnv({ storage: { [KEY]: b.ls.get(KEY) } }); again.Store.init();
   assert.deepEqual(S(again).profile, x.profile);
+  assert.equal(y.profile.mode, 'inbmt'); assert.equal(y.profile.tutorialDone, true);
 });
 test('importBackup replaces existing data and rejects junk without changing anything', () => {
   const env = withItems([mk()]);
@@ -800,7 +880,7 @@ test('importBackup replaces existing data and rejects junk without changing anyt
   const ok = env.Store.importBackup(JSON.stringify({ app: 'bmt-packing-tracker', version: 1, items: [], profile: { enlistDate: 'bad', reminderTime: 'x' }, packing: [{ id: 5 }, { id: 'nric', status: 'packed' }] }));
   assert.equal(ok.ok, true);
   assert.deepEqual(S(env).items, []);
-  assert.deepEqual(S(env).profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false });
+  assert.deepEqual(S(env).profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
   assert.deepEqual(plain(S(env).packing), [{ id: 'nric', status: 'packed', moved: false, custom: null }]);
   assert.equal(S(env).title, 'BMT Pack & Stock');
 });

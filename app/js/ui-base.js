@@ -62,9 +62,11 @@
     name = seg[0];
     if (name === 'cat' && seg[1]) return { name: 'cat', arg: seg[1], params: params };
     if (name === 'item' && seg[1]) return { name: 'item', arg: seg[1], params: params };
-    if (name === 'history' || name === 'search' || name === 'settings' || name === 'bookout' || name === 'pack') return { name: name, params: params };
+    if (name === 'history' || name === 'search' || name === 'settings' || name === 'bookout' || name === 'pack' || name === 'stockup') return { name: name, params: params };
     return { name: 'home', params: params };
   };
+  // 'prepack' (getting ready to enlist) or 'inbmt' (already in BMT). Old profiles with no mode count as prepack.
+  UI.mode = function (st) { var p = (st || UI.state || {}).profile; return p && p.mode === 'inbmt' ? 'inbmt' : 'prepack'; };
   UI.go = function (hash) { location.hash = hash; };
   UI.back = function () { if (UI.navCount > 0) history.back(); else location.hash = '#/'; };
   window.addEventListener('hashchange', function () { UI.navCount++; });
@@ -277,12 +279,12 @@
 
   /* ---------- tab bar ---------- */
   UI.tabbar = function (route) {
-    var cur = route.name === 'cat' || route.name === 'bookout' ? 'home' : route.name;
+    var cur = route.name === 'cat' || route.name === 'bookout' ? 'home' : route.name, inbmt = UI.mode() === 'inbmt';
     function tab(id, label, ic, hash) {
       return UI.h('a', { href: hash, class: 'tab', 'aria-current': cur === id ? 'page' : null }, [UI.icon(ic, 22), UI.h('span', { text: label }), UI.h('span', { class: 'dot' })]);
     }
     return UI.h('nav', { class: 'tabbar glass', 'aria-label': 'Main' }, [
-      tab('home', 'Home', 'home', '#/'), tab('pack', 'Pack', 'pack', '#/pack'),
+      tab('home', 'Home', 'home', '#/'), inbmt ? tab('stockup', 'Add', 'plus', '#/stockup') : tab('pack', 'Pack', 'pack', '#/pack'),
       UI.h('div', { class: 'tabgap' }),
       tab('search', 'Search', 'search', '#/search'), tab('history', 'History', 'history', '#/history'),
       UI.h('button', { type: 'button', class: 'logbtn', 'aria-label': 'Log used', onclick: function () { if (UI.openLog) UI.openLog(); } }, UI.icon('minus', 28, '#2A1A1F'))]);

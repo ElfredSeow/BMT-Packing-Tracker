@@ -41,9 +41,10 @@
       h('span', { class: 'date', text: t.label || sel.dayLabel(sel.dayKey(new Date())) }),
       UI.headline('Used today')]));
     var body = h('div', { class: 'body' });
-    var tiles = h('div', { class: 'used-row' });
+    var tiles = h('div', { class: 'used-row' }), nudge = enlistNudge(st);
+    if (nudge) body.appendChild(nudge);
     if (!st.items.length) {
-      body.appendChild(emptyStockCard());
+      body.appendChild(emptyStockCard(st));
     } else if (!t.used.length) {
       body.appendChild(h('div', { class: 'used-empty warm' }, [h('b', { text: 'Nothing used yet today' }), h('span', { text: 'Tap the − button to log what you use.' })]));
     } else {
@@ -471,7 +472,7 @@
   };
 
   /* ================= shared bits ================= */
-  var VERSION = 'v1.0.0';
+  var VERSION = 'v1.1.0';
   function today() { try { return S().dayKey(Date.now()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
   function notifyOk(fn) { return !!(window.Notify && typeof window.Notify[fn] === 'function'); }
   function notifyCall(fn, arg) {
@@ -483,11 +484,25 @@
     if (r === 'denied') return 'Reminders are blocked. You can turn them on in your phone settings.';
     return 'Reminders work in the Android app. In a browser, they stay off.';
   }
-  function emptyStockCard() {
-    return h('div', { class: 'card glass empty-card' }, [UI.badge(UI.icon('pack', 24, '#F4F3FA')),
+  function emptyStockCard(st) {
+    var inb = UI.mode(st) === 'inbmt';
+    return h('div', { class: 'card glass empty-card' }, [UI.badge(UI.icon(inb ? 'plus' : 'pack', 24, '#F4F3FA')),
       h('b', { text: 'Your stock is empty' }),
-      h('span', { class: 'helper', style: 'padding:0', text: 'Pack your bag first, then move packed items into your stock.' }),
-      h('a', { class: 'btn primary', href: '#/pack', text: 'Go to Pack' })]);
+      h('span', { class: 'helper', style: 'padding:0', text: inb ? 'Tell the app what you have, then tap \u2212 when you use something.' : 'Pack your bag first, then move packed items into your stock.' }),
+      inb ? h('a', { class: 'btn primary', href: '#/stockup', text: 'Add what you have' }) : h('a', { class: 'btn primary', href: '#/pack', text: 'Go to Pack' })]);
+  }
+  function enlistNudge(st) {
+    var pr = st.profile || {};
+    if (UI.mode(st) !== 'prepack' || pr.enlistNudgeDismissed) return null;
+    var w = S().week(st); if (!w || !w.started) return null;
+    return h('div', { class: 'nudge card glass' }, [
+      h('div', { class: 'nudge-top' }, [
+        h('div', { class: 'grow' }, [h('b', { text: 'Enlisted? Switch to stock mode' }), h('span', { class: 'helper', style: 'padding:0', text: 'Your packing list steps aside and you can add what you have.' })]),
+        h('button', { type: 'button', class: 'nudge-x', 'aria-label': 'Dismiss', onclick: function () { window.Store.setProfile({ enlistNudgeDismissed: true }); } }, UI.icon('close', 20))]),
+      h('button', { type: 'button', class: 'btn primary', text: 'Switch to stock mode', onclick: function () {
+        var r = window.Store.setProfile({ mode: 'inbmt' });
+        if (r && r.ok === false) { UI.toast(r.message || 'Could not save'); return; }
+        UI.toast('Stock mode on'); if (!st.items.length) UI.go('#/stockup'); } })]);
   }
   function weekText(st) {
     if (!st.profile || !st.profile.enlistDate) return '';
@@ -505,20 +520,36 @@
     return f;
   }
 
-  /* ================= Welcome ================= */
-  UI.wel = { on: true, perm: null, busy: false };
+  /* ================= Welcome (2 steps) ================= */
+  UI.wel = { step: 1, mode: null, on: true, perm: null, busy: false };
+  function focusHeading() {
+    var hd = document.querySelector('#view h1.headline');
+    if (hd) { hd.setAttribute('tabindex', '-1'); try { hd.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function modeCard(mode, ic, title, sub) {
+    return h('button', { type: 'button', class: 'mode-card glass', onclick: function () { UI.wel.mode = mode; UI.wel.step = 2; rerender(); focusHeading(); } }, [
+      h('span', { class: 'badge lg' }, UI.icon(ic, 30, '#F4F3FA')),
+      h('span', { class: 'mc-txt' }, [h('span', { class: 'mc-t', text: title }), h('span', { class: 'mc-s', text: sub })]),
+      UI.icon('chevron', 22)]);
+  }
   UI.screens.welcome = function (st) {
-    var w = UI.wel, P = window.PACKLIST || {};
-    var root = h('div', { class: 'screen' });
-    root.appendChild(UI.lake(false, [UI.headline('BMT Pack & Stock')]));
+    var w = UI.wel, P = window.PACKLIST || {}, root = h('div', { class: 'screen' });
+    if (w.step === 1 || !w.mode) {
+      root.appendChild(UI.lake(false, [UI.headline('BMT Pack & Stock')]));
+      var b1 = h('div', { class: 'body pull' });
+      b1.appendChild(h('p', { class: 'wel-q', text: 'Where are you now?' }));
+      b1.appendChild(h('div', { class: 'mode-cards' }, [
+        modeCard('prepack', 'flag', 'Getting ready to enlist', 'Build your packing list'),
+        modeCard('inbmt', 'tent', 'Already in BMT', 'Track what you have now')]));
+      b1.appendChild(h('p', { class: 'foot wel-disc', text: P.disclaimer || '' }));
+      root.appendChild(b1);
+      return root;
+    }
+    root.appendChild(UI.lake(false, [
+      h('button', { type: 'button', class: 'round-btn glass back', 'aria-label': 'Back to the first step', onclick: function () { w.step = 1; rerender(); focusHeading(); } }, UI.icon('back', 24)),
+      UI.headline('Nearly there')]));
     var body = h('div', { class: 'body pull' });
-    body.appendChild(h('div', { class: 'card glass' }, [
-      h('b', { style: 'font-size:18px', text: 'Your BMT packing list and stock tracker. Works offline.' }),
-      h('span', { class: 'helper', style: 'padding:0', text: P.disclaimer || '' })]));
     var df = UI.field('wel:date', { type: 'date', id: 'w-date', 'aria-label': 'Enlistment date' }, '');
-    body.appendChild(h('div', { class: 'set-card glass' }, [
-      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'w-date', text: 'Enlistment date (optional)' }), df,
-        h('span', { class: 'sub', text: 'Shows how many days to go, then which week of BMT you are in.' })])]));
     var tf = UI.field('wel:time', { type: 'time', id: 'w-time', 'aria-label': 'Reminder time' }, '22:00');
     var perm = h('div', { class: 'set-row col' }, [
       h('button', { type: 'button', class: 'btn ghost', disabled: w.busy, onclick: function () {
@@ -526,43 +557,114 @@
         notifyCall('requestPermission').then(function (r) { w.busy = false; w.perm = r || 'unavailable'; rerender(); }); } }, [UI.icon('bell', 20), 'Allow notifications']),
       w.perm ? h('span', { class: 'sub', role: 'status', text: permText(w.perm) }) : null]);
     body.appendChild(h('div', { class: 'set-card glass' }, [
+      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'w-date', text: 'Enlistment date (optional)' }), df]),
       h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Nightly stock check' }), h('span', { class: 'sub', text: 'A reminder before lights out' })]),
         UI.sw('Nightly stock check', w.on, function (v) { w.on = v; rerender(); })]),
       w.on ? h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'w-time', text: 'Reminder time' }), tf]) : null,
-      perm]));
-    body.appendChild(h('button', { type: 'button', class: 'btn primary big', text: 'Start packing', onclick: function () {
-      var d = (UI.drafts['wel:date'] || '').trim(), t = (UI.drafts['wel:time'] || '22:00') || '22:00';
-      var r = window.Store.setProfile({ enlistDate: d || null, reminderOn: !!w.on, reminderTime: t, onboarded: true });
+      w.on ? perm : null]));
+    body.appendChild(h('button', { type: 'button', class: 'btn primary big', text: 'Start', onclick: function () {
+      var d = (UI.drafts['wel:date'] || '').trim(), t = (UI.drafts['wel:time'] || '22:00') || '22:00', mode = w.mode || 'prepack';
+      var r = window.Store.setProfile({ mode: mode, enlistDate: d || null, reminderOn: !!w.on, reminderTime: t, onboarded: true });
       if (r && r.ok === false) { UI.toast(r.message || 'Could not save'); return; }
       delete UI.drafts['wel:date']; delete UI.drafts['wel:time'];
+      UI.wel.step = 1; UI.wel.mode = null;
       if (notifyOk('reschedule')) { try { window.Notify.reschedule(); } catch (e) {} }
-      UI.go('#/pack'); rerender();
+      UI.go(mode === 'inbmt' ? '#/stockup' : '#/pack'); rerender();
+      if (!UI.tut) UI.openTutorial(mode);
     } }));
     root.appendChild(body);
     return root;
   };
 
-  /* ================= Pack ================= */
-  UI.packFilter = 'all';
-  var FILTERS = [['all', 'All'], ['buy', 'To buy'], ['packed', 'Packed'], ['skip', 'Skipped']];
-  var STAT = [['packed', 'Packed'], ['buy', 'Buy'], ['skip', 'Skip']];
-  function packRow(it) {
-    var row = h('div', { class: 'pi flat st-' + it.status }, [
-      h('div', { class: 'pi-top' }, [
-        h('div', { class: 'grow' }, [h('span', { class: 'pi-nm', text: it.name }),
-          h('span', { class: 'pi-meta' }, [it.qty ? h('span', { class: 'tag', text: /^\d+$/.test(it.qty) ? 'Bring ' + it.qty : it.qty }) : null, it.custom ? h('span', { class: 'tag', text: 'Mine' }) : null,
-            it.moved ? h('span', { class: 'tag new', text: 'In your stock' }) : (it.hasStock ? h('span', { class: 'tag', text: 'Tracked as stock' }) : null)])]),
-        h('button', { type: 'button', class: 'note-del', 'aria-label': (it.custom ? 'Remove ' : 'Hide ') + it.name, onclick: function () {
-          UI.done(window.Store.hidePackItem(it.id), (it.custom ? 'Removed · ' : 'Hidden · ') + it.name); } }, UI.icon(it.custom ? 'trash' : 'eyeoff', 20))]),
-      it.tip ? h('p', { class: 'pi-tip', text: it.tip }) : null,
-      h('div', { class: 'pi-chips', role: 'group', 'aria-label': 'Status for ' + it.name }, STAT.map(function (s) {
-        return h('button', { type: 'button', class: 'pst ' + s[0], 'aria-pressed': it.status === s[0] ? 'true' : 'false', onclick: function () {
-          UI.done(window.Store.setPackStatus(it.id, s[0])); } }, [it.status === s[0] && s[0] === 'packed' ? UI.icon('check', 16, 'currentColor') : null, s[1]]);
-      }))]);
-    return row;
+  /* ================= Tutorial overlay ================= */
+  function clockWord(hhmm) {
+    var m = /^(\d\d):(\d\d)$/.exec(hhmm || ''); if (!m) return '10pm';
+    var hr = parseInt(m[1], 10), mi = m[2], ap = hr < 12 ? 'am' : 'pm';
+    return (hr % 12 || 12) + (mi === '00' ? '' : ':' + mi) + ap;
   }
-  function leaveCard(it) {
-    return h('div', { class: 'pi flat info' }, [h('span', { class: 'pi-nm', text: it.name }), it.tip ? h('p', { class: 'pi-tip', text: it.tip }) : null]);
+  function tutCards(mode, pr) {
+    var t = clockWord(pr && pr.reminderOn !== false ? pr.reminderTime : null);
+    var use = { ic: 'minus', t: 'Tap − to log what you use', p: 'The big round button at the bottom logs one use in a second.' };
+    var chk = { ic: 'moon', t: t + ' stock check', p: 'A reminder before lights out shows what is running low.' };
+    if (mode === 'inbmt') return [
+      { ic: 'plus', t: 'Add what you have', p: 'Tap Add, then set how many of each thing you brought in.' }, use,
+      { ic: 'moon', t: t + ' stock check before lights out', p: 'A short reminder shows what is running low and what to wash.' }];
+    return [
+      { ic: 'check', t: 'Tick items as you pack', p: 'Tap a row when it is in your bag. Tap the cart if you still need to buy it.' },
+      { ic: 'download', t: 'Move packed items into stock', p: 'One tap turns what you packed into your stock list.' }, use, chk];
+  }
+  UI.openTutorial = function (mode) {
+    if (UI.tut) return;
+    mode = mode || UI.mode();
+    var cards = tutCards(mode, UI.state && UI.state.profile), i = 0, opener = document.activeElement;
+    var appEl = document.getElementById('app'), host = h('div', { class: 'tut', id: 'tut' });
+    var card = h('div', { class: 'tut-card glass', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tut-h' });
+    host.appendChild(UI.lake(false));
+    host.appendChild(card);
+    function finish() {
+      document.removeEventListener('keydown', onKey, true);
+      host.remove(); UI.tut = null;
+      if (appEl) { appEl.removeAttribute('inert'); appEl.removeAttribute('aria-hidden'); }
+      try { window.Store.setProfile({ tutorialDone: true }); } catch (e) {}
+      if (opener && document.contains(opener) && opener.focus) { try { opener.focus(); } catch (e) {} }
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
+      if (e.key !== 'Tab') return;
+      var f = card.querySelectorAll('button'); if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (!card.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    function paint() {
+      var c = cards[i], last = i === cards.length - 1, dots = h('div', { class: 'tut-dots', 'aria-hidden': 'true' });
+      cards.forEach(function (x, k) { dots.appendChild(h('span', { class: 'tut-dot' + (k === i ? ' on' : '') })); });
+      var head = h('h2', { class: 'tut-h', id: 'tut-h', tabindex: '-1', text: c.t });
+      card.textContent = '';
+      UI.append(card, [
+        h('span', { class: 'tut-ic', 'aria-hidden': 'true' }, UI.icon(c.ic, 48, '#F0B9A8')),
+        h('p', { class: 'tut-step', text: 'Step ' + (i + 1) + ' of ' + cards.length }), head,
+        h('p', { class: 'tut-p', text: c.p }), dots,
+        h('div', { class: 'tut-btns' }, [
+          h('button', { type: 'button', class: 'btn primary big', text: last ? 'Let’s go' : 'Next', onclick: function () { if (last) finish(); else { i++; paint(); } } }),
+          last ? null : h('button', { type: 'button', class: 'btn text', text: 'Skip', onclick: finish })])]);
+      try { head.focus({ preventScroll: true }); } catch (e) {}
+    }
+    UI.tut = { host: host };
+    if (appEl) { appEl.setAttribute('inert', ''); appEl.setAttribute('aria-hidden', 'true'); }
+    document.body.appendChild(host);
+    document.addEventListener('keydown', onKey, true);
+    paint();
+  };
+
+  /* ================= Pack ================= */
+  UI.packFilter = 'todo';
+  var FILTERS = [['todo', 'To pack'], ['buy', 'To buy'], ['packed', 'Packed']];
+  function statusWord(it) { return it.status === 'packed' ? 'Packed' : it.status === 'buy' ? 'Need to buy' : 'Not packed yet'; }
+  UI.openPackInfo = function (it) {
+    UI.openSheet(it.name, function (box) {
+      UI.append(box, [
+        it.tip ? h('p', { class: 'pr-tip', text: it.tip }) : null,
+        h('div', { class: 'set-card flat' }, [
+          h('div', { class: 'set-row' }, [h('span', { class: 'lbl', text: 'Suggested' }), h('span', { class: 'val', style: 'text-align:right', text: it.qty ? (/^\d+$/.test(it.qty) ? it.qty : it.qty) : '1' })]),
+          h('div', { class: 'set-row' }, [h('span', { class: 'lbl', text: 'Status' }), h('span', { class: 'val', style: 'text-align:right', text: statusWord(it) })])]),
+        h('button', { type: 'button', class: 'btn danger', text: 'Remove from my list', onclick: function () {
+          UI.closeSheet(); UI.done(window.Store.hidePackItem(it.id), 'Removed · ' + it.name); } })]);
+    }, { name: 'packinfo', focus: '.btn.ghost' });
+  };
+  function packRow(it) {
+    var packed = it.status === 'packed', buy = it.status === 'buy';
+    var sub = [it.qty ? (/^\d+$/.test(it.qty) ? 'Bring ' + it.qty : it.qty) : null, it.custom ? 'Mine' : null, it.moved ? 'In your stock' : null].filter(Boolean).join(' · ');
+    var main = h('button', { type: 'button', class: 'pr-main', role: 'checkbox', 'aria-checked': packed ? 'true' : 'false',
+      oncontextmenu: function (e) { e.preventDefault(); UI.openPackInfo(it); },
+      onclick: function () { UI.done(window.Store.setPackStatus(it.id, 'packed')); } }, [
+      h('span', { class: 'pr-check' }, packed ? UI.icon('check', 20, '#2A1A1F') : null),
+      h('span', { class: 'pr-txt' }, [h('span', { class: 'pr-nm', text: it.name }), sub ? h('span', { class: 'pr-sub', text: sub }) : null])]);
+    var cart = h('button', { type: 'button', class: 'pr-cart', 'aria-pressed': buy ? 'true' : 'false', 'aria-label': 'Need to buy ' + it.name,
+      onclick: function () { UI.done(window.Store.setPackStatus(it.id, 'buy')); } }, UI.icon('cart', 22));
+    var info = h('button', { type: 'button', class: 'pr-info', 'aria-label': 'About ' + it.name, onclick: function () { UI.openPackInfo(it); } }, UI.icon('info', 22));
+    return h('div', { class: 'pr flat' + (packed ? ' is-packed' : '') + (buy ? ' is-buy' : '') }, [main, cart, info]);
   }
   UI.openAddPack = function () {
     var P = window.PACKLIST || { groups: [] }, m = { track: false, kind: 'count', group: 'recommend', category: CATS[0] };
@@ -597,47 +699,108 @@
           UI.closeSheet(); UI.toast('Added · ' + name); } })]);
     }, { name: 'addpack', focus: '#p-name', doneText: 'Cancel' });
   };
+  UI.openPackMore = function () {
+    UI.openSheet('More', function (box) {
+      UI.append(box, [h('p', { class: 'helper', text: 'Puts every item back to not packed and removes the items you added. Your stock is not changed.' }),
+        h('button', { type: 'button', class: 'btn danger', text: 'Reset list', onclick: function () {
+          UI.closeSheet();
+          UI.confirm('Reset list?', 'This puts every item back to not packed and removes the items you added. Your stock is not changed.', 'Reset list', function () {
+            UI.done(window.Store.resetPacking(), 'List reset'); }, true); } })]);
+    }, { name: 'packmore', focus: '.btn.danger' });
+  };
   UI.screens.pack = function (st) {
+    if (UI.mode(st) === 'inbmt') return null;
     var P = S().packing(st), c = P.counts, I = (window.PACKLIST || {}), f = UI.packFilter;
+    if (f !== 'todo' && f !== 'buy' && f !== 'packed') f = UI.packFilter = 'todo';
     var root = h('div', { class: 'screen' });
     root.appendChild(UI.lake(false, [UI.headline('Pack')]));
     var body = h('div', { class: 'body pull' });
     var pct = c.total ? Math.round(100 * c.packed / c.total) : 0;
-    var extra = [c.buy ? c.buy + ' to buy' : null, c.skip ? c.skip + ' skipped' : null].filter(Boolean).join(' · ');
     body.appendChild(h('div', { class: 'card glass pack-prog' }, [
       h('div', { class: 'pp-top' }, [h('span', { class: 'bo-big', style: 'font-size:36px', text: String(c.packed) }), h('span', { class: 'bo-sub', style: 'font-size:16px', text: 'of ' + c.total + ' packed' })]),
-      h('span', { class: 'bo-line', role: 'img', 'aria-label': c.packed + ' of ' + c.total + ' packed' }, h('span', { style: 'width:' + pct + '%' })),
-      extra ? h('span', { class: 'bo-sub', text: extra }) : null]));
-    var counts = { all: c.total, buy: c.buy, packed: c.packed, skip: c.skip };
+      h('span', { class: 'bo-line', role: 'img', 'aria-label': c.packed + ' of ' + c.total + ' packed' }, h('span', { style: 'width:' + pct + '%' }))]));
+    var counts = { todo: Math.max(0, c.total - c.packed), buy: c.buy, packed: c.packed };
     body.appendChild(h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter list' }, FILTERS.map(function (x) {
       return h('button', { type: 'button', class: 'fchip', 'aria-pressed': f === x[0] ? 'true' : 'false', onclick: function () { UI.packFilter = x[0]; rerender(); } },
         [x[1], h('span', { style: 'opacity:.8', text: String(counts[x[0]]) })]);
     })));
     var shown = 0;
     P.groups.forEach(function (g) {
-      var leave = g.key === 'leave';
-      if (leave && f !== 'all') return;
-      var items = g.items.filter(function (it) { return leave || f === 'all' || it.status === f; });
+      if (g.key === 'leave') return;
+      var items = g.items.filter(function (it) { return f === 'todo' ? it.status !== 'packed' : it.status === f; });
       if (!items.length) return;
       shown += items.length;
-      body.appendChild(h('div', { class: 'pg-head' }, [h('span', { class: 'sec-label', text: g.label }), g.hint ? h('span', { class: 'helper', style: 'padding:0', text: g.hint }) : null]));
-      body.appendChild(h('div', { class: 'rows' }, items.map(leave ? leaveCard : packRow)));
+      body.appendChild(h('span', { class: 'sec-label pr-group', text: g.label }));
+      body.appendChild(h('div', { class: 'rows' }, items.map(packRow)));
     });
-    if (!shown) body.appendChild(h('p', { class: 'empty-note', text: f === 'buy' ? 'Nothing to buy yet. Tap Buy on an item to add it here.' : f === 'packed' ? 'Nothing packed yet.' : f === 'skip' ? 'Nothing skipped.' : 'Nothing to show.' }));
+    if (!shown) body.appendChild(h('p', { class: 'empty-note', text: f === 'buy' ? 'Nothing to buy. Tap the cart on an item to add it here.' : f === 'packed' ? 'Nothing packed yet. Tap a row when it is in your bag.' : 'Everything is packed.' }));
     body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: UI.openAddPack }, [UI.icon('plus', 20), 'Add my own item']));
-    if (I.issued) {
-      body.appendChild(h('div', { class: 'card glass' }, [h('b', { style: 'font-size:16px', text: I.issued.title }), h('span', { class: 'helper', style: 'padding:0', text: I.issued.text }),
-        h('a', { class: 'btn ghost', style: 'align-self:flex-start', href: I.issued.url, target: '_blank', rel: 'noopener noreferrer' }, [UI.icon('link', 20), 'See the SAF list'])]));
-    }
-    if (I.disclaimer) body.appendChild(h('p', { class: 'foot', text: I.disclaimer }));
-    body.appendChild(h('button', { type: 'button', class: 'btn danger', style: 'align-self:flex-start', text: 'Reset list', onclick: function () {
-      UI.confirm('Reset list?', 'This puts every item back to not packed and removes the items you added. Your stock is not changed.', 'Reset list', function () {
-        UI.done(window.Store.resetPacking(), 'List reset'); }, true); } }));
+    if (I.issued && I.issued.text) body.appendChild(h('p', { class: 'foot pr-issued', text: I.issued.text }));
+    body.appendChild(h('button', { type: 'button', class: 'btn text pr-more', text: 'More', onclick: UI.openPackMore }));
     if (P.toMove > 0) {
       body.appendChild(h('div', { class: 'move-bar' }, h('button', { type: 'button', class: 'btn primary big', onclick: function () {
         var r = window.Store.movePackedToStock(); UI.done(r, (r && r.message) || 'Moved into your stock'); } },
         [UI.icon('download', 22, '#2A1A1F'), 'Move ' + P.toMove + ' packed ' + UI.plural(P.toMove, 'item') + ' into my stock'])));
     }
+    root.appendChild(body);
+    return root;
+  };
+
+  /* ================= Stock up ================= */
+  UI.stock = {};
+  function starterGroups(st) {
+    var sel = S();
+    if (typeof sel.starterList === 'function') return sel.starterList(st) || [];
+    var by = {}, order = [];   // fallback until the store ships starterList
+    ((window.PACKLIST || {}).items || []).forEach(function (it) {
+      if (!it.stock) return;
+      var c = it.stock.category; if (!by[c]) { by[c] = []; order.push(c); }
+      by[c].push({ id: it.id, name: it.name, unit: it.stock.unit, kind: it.stock.kind, have: 0 });
+    });
+    return order.map(function (c) { return { category: c, items: by[c] }; });
+  }
+  UI.screens.stockup = function (st) {
+    var root = h('div', { class: 'screen' }), groups = starterGroups(st), cat = {}, bar, barBtn;
+    groups.forEach(function (g) { g.items.forEach(function (it) { cat[it.id] = g.category; }); });
+    function total() { var n = 0; for (var k in UI.stock) if (UI.stock[k] > 0 && cat[k]) n++; return n; }
+    function paintBar() {
+      var n = total(); barBtn.disabled = n === 0;
+      barBtn.lastChild.textContent = n ? 'Add ' + n + ' ' + UI.plural(n, 'item') + ' to my stock' : 'Pick what you have';
+    }
+    root.appendChild(UI.lake(false, [UI.backBtn(), UI.headline('What do you have now?')]));
+    var body = h('div', { class: 'body pull' });
+    body.appendChild(h('p', { class: 'helper su-help', text: 'Tap + for each thing you have. Skip anything you do not have.' }));
+    groups.forEach(function (g) {
+      if (!g.items || !g.items.length) return;
+      body.appendChild(h('span', { class: 'sec-label pr-group', text: g.category }));
+      body.appendChild(h('div', { class: 'rows' }, g.items.map(function (it) {
+        var q = UI.stock[it.id] || 0, val = h('span', { class: 'su-n', role: 'status', 'aria-label': it.name + ' count', text: String(q) });
+        var minus = h('button', { type: 'button', class: 'su-btn', 'aria-label': 'One less ' + it.name, disabled: q <= 0, onclick: function () { set(q - 1); } }, UI.icon('minusPlain', 22));
+        var plus = h('button', { type: 'button', class: 'su-btn plus', 'aria-label': 'One more ' + it.name, onclick: function () { set(q + 1); } }, UI.icon('plus', 22));
+        var row = h('div', { class: 'su-row flat' + (q > 0 ? ' on' : '') }, [
+          UI.badge(UI.itemIcon({ name: it.name, kind: it.kind, category: g.category }, 22), true),
+          h('span', { class: 'grow' }, [h('span', { class: 't1', text: it.name }),
+            (it.unit || it.have > 0) ? h('span', { class: 't2', text: [it.unit || null, it.have > 0 ? 'You have ' + it.have : null].filter(Boolean).join(' · ') }) : null]),
+          h('span', { class: 'su-step' }, [minus, val, plus])]);
+        function set(v) {
+          q = Math.max(0, Math.min(99, v)); UI.stock[it.id] = q; val.textContent = String(q);
+          minus.disabled = q <= 0; row.classList.toggle('on', q > 0); paintBar();
+        }
+        return row;
+      })));
+    });
+    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: function () { UI.openAdd({}); } }, [UI.icon('plus', 20), 'Add something else']));
+    barBtn = h('button', { type: 'button', class: 'btn primary big', onclick: function () {
+      var list = [];
+      groups.forEach(function (g) { g.items.forEach(function (it) { var n = UI.stock[it.id] || 0; if (n > 0) list.push({ id: it.id, qty: n }); }); });
+      if (!list.length) return;
+      if (typeof window.Store.addStarterStock !== 'function') { UI.toast('Stock adding is not ready yet'); return; }
+      var r = window.Store.addStarterStock(list);
+      if (UI.done(r, (r && r.message) || 'Added to your stock')) { UI.stock = {}; UI.go('#/'); }
+    } }, [UI.icon('download', 22, '#2A1A1F'), h('span', { text: 'Pick what you have' })]);
+    bar = h('div', { class: 'move-bar' }, barBtn);
+    body.appendChild(bar);
+    paintBar();
     root.appendChild(body);
     return root;
   };
@@ -650,8 +813,9 @@
     setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 1000);
   }
   function backupName() { return 'bmt-pack-backup-' + today() + '.json'; }
+  UI.moreOpen = false;
   UI.screens.settings = function (st) {
-    var pr = st.profile || {};
+    var pr = st.profile || {}, mode = UI.mode(st);
     var root = h('div', { class: 'screen' });
     root.appendChild(UI.lake(false, [UI.backBtn(), UI.headline('Settings')]));
     var body = h('div', { class: 'body pull' });
@@ -661,13 +825,13 @@
       if (notifyOk('reschedule')) { try { window.Notify.reschedule(); } catch (e) {} }
       if (msg) UI.toast(msg);
     }
-    // reminders
+    /* Reminder */
     if (UI.notifStatus === undefined && !UI.notifBusy) {
       UI.notifBusy = true;
       notifyCall('status').then(function (r) { UI.notifBusy = false; UI.notifStatus = r || 'unavailable'; if (UI.parse().name === 'settings') rerender(); });
     }
     var ns = UI.notifStatus, nsText = ns === undefined ? 'Checking…' : ns === 'granted' ? 'On' : ns === 'denied' ? 'Blocked' : 'Not in this browser';
-    body.appendChild(h('span', { class: 'sec-label', text: 'Reminders' }));
+    body.appendChild(h('span', { class: 'sec-label', text: 'Reminder' }));
     body.appendChild(h('div', { class: 'set-card glass' }, [
       h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Nightly stock check' }), h('span', { class: 'sub', text: 'A reminder before lights out' })]),
         UI.sw('Nightly stock check', !!pr.reminderOn, function (v) { setP({ reminderOn: v }); })]),
@@ -679,29 +843,22 @@
       h('div', { class: 'set-row col' }, [h('button', { type: 'button', class: 'btn ghost', onclick: function () {
         if (!notifyOk('test')) { UI.toast(permText('unavailable')); return; }
         notifyCall('test').then(function (r) { if (r === 'unavailable') UI.toast(permText('unavailable')); else UI.toast('Test reminder coming in 5 seconds'); }); } }, [UI.icon('bell', 20), 'Send a test reminder'])])]));
-    // enlistment
+    /* BMT */
     var ef = UI.field('settings:enlist', { type: 'date', id: 's-enlist', 'aria-label': 'Enlistment date' }, pr.enlistDate || '');
     ef.addEventListener('change', function () { delete UI.drafts['settings:enlist']; setP({ enlistDate: ef.value || null }, 'Saved'); });
-    body.appendChild(h('span', { class: 'sec-label', text: 'BMT' }));
-    body.appendChild(h('div', { class: 'set-card glass' }, [h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 's-enlist', text: 'Enlistment date' }), ef,
-      h('span', { class: 'sub', text: weekText(st) || 'Optional. Shows your BMT week on Home.' })])]));
     var trip = S().trip(st, Date.now());
-    body.appendChild(h('a', { class: 'link-card glass', href: '#/bookout' }, [UI.badge(UI.icon('home', 22, '#F4F3FA'), true),
-      h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Book out' }), h('span', { class: 'sub', text: trip ? trip.label : 'Countdown and home list' })]), UI.icon('chevron', 22)]));
-    var tf = UI.field('settings:title', { type: 'text', maxlength: '40', id: 'f-title' }, st.title);
-    function commit() {
-      var v = tf.value.trim(); delete UI.drafts['settings:title'];
-      if (v === st.title) { tf.value = st.title; return; }
-      var r = window.Store.setTitle(v); if (!r || r.ok === false) { UI.toast((r && r.message) || 'Title must be 1 to 40 characters'); tf.value = st.title; }
-    }
-    tf.addEventListener('blur', commit);
-    tf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tf.blur(); } });
+    body.appendChild(h('span', { class: 'sec-label', text: 'BMT' }));
     body.appendChild(h('div', { class: 'set-card glass' }, [
-      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'f-title', text: 'Title' }), tf]),
-      h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Reduce glass effects' }), h('span', { class: 'sub', text: 'Solid panels, easier on older phones' })]),
-        UI.sw('Reduce glass effects', UI.prefs.reduce, function (v) { UI.prefs.reduce = v; UI.savePrefs(); UI.applyPrefs(); rerender(); })])]));
-    body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: '+ Add item', onclick: function () { UI.openAdd({}); } }));
-    // backup
+      h('div', { class: 'set-row col' }, [h('span', { class: 'lbl', id: 's-mode-l', text: 'Where are you now?' }),
+        h('div', { class: 'seg flat', role: 'group', 'aria-labelledby': 's-mode-l' }, [['prepack', 'Getting ready'], ['inbmt', 'Already in BMT']].map(function (m) {
+          return h('button', { type: 'button', 'aria-pressed': mode === m[0] ? 'true' : 'false', text: m[1], onclick: function () {
+            if (mode !== m[0]) setP({ mode: m[0] }, m[0] === 'inbmt' ? 'Stock mode on' : 'Packing mode on'); } });
+        })),
+        h('span', { class: 'sub', text: mode === 'inbmt' ? 'The Add tab replaces Pack.' : 'Switch to Already in BMT once you enlist.' })]),
+      h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 's-enlist', text: 'Enlistment date' }), ef,
+        h('span', { class: 'sub', text: weekText(st) || 'Optional. Shows your BMT week on Home.' })]),
+      h('a', { class: 'set-row set-link', href: '#/bookout' }, [h('span', { class: 'grow' }, [h('span', { class: 'lbl', text: 'Book out' }), h('span', { class: 'sub', text: trip ? trip.label : 'Countdown and home list' })]), UI.icon('chevron', 22)])]));
+    /* Your data */
     var fileIn = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', 'aria-label': 'Choose a backup file', onchange: function () {
       var file = fileIn.files && fileIn.files[0]; if (!file) return;
       var rd = new FileReader();
@@ -717,27 +874,40 @@
     } });
     var backBtns = [
       h('button', { type: 'button', class: 'btn ghost', onclick: function () {
-        var txt = window.Store.exportBackup(); saveFile(backupName(), txt); UI.toast('Backup saved to your downloads'); } }, [UI.icon('download', 20), 'Download backup']),
-      h('button', { type: 'button', class: 'btn ghost', onclick: function () { fileIn.click(); } }, [UI.icon('upload', 20), 'Restore from backup'])];
-    var canShare = false;
-    try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (e) {}
-    if (canShare) backBtns.splice(1, 0, h('button', { type: 'button', class: 'btn ghost', onclick: function () {
-      var file = new File([window.Store.exportBackup()], backupName(), { type: 'application/json' });
-      navigator.share({ files: [file], title: 'BMT Pack & Stock backup' }).catch(function () {}); } }, [UI.icon('share', 20), 'Share backup']));
-    body.appendChild(h('span', { class: 'sec-label', text: 'Backup' }));
+        var txt = window.Store.exportBackup(); saveFile(backupName(), txt); UI.toast('Backup saved to your downloads'); } }, [UI.icon('download', 20), 'Backup']),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { fileIn.click(); } }, [UI.icon('upload', 20), 'Restore'])];
+    body.appendChild(h('span', { class: 'sec-label', text: 'Your data' }));
     body.appendChild(h('div', { class: 'card glass' }, [h('span', { class: 'helper', style: 'padding:0', text: 'Your data stays on this phone. Save a backup file to keep a copy.' }),
-      h('div', { class: 'btn-col' }, backBtns), fileIn]));
-    // about
+      h('div', { class: 'btn-row' }, backBtns), fileIn,
+      h('button', { type: 'button', class: 'btn danger', text: 'Reset everything', onclick: function () {
+        UI.confirm('Reset everything?', 'This deletes your list, your stock, your notes and your settings from this phone. Download a backup first if you want to keep a copy.', 'Delete everything', function () {
+          var pc = Promise.resolve();
+          if (notifyOk('cancelAll')) { try { pc = Promise.resolve(window.Notify.cancelAll()).catch(function () {}); } catch (e) {} }
+          pc.then(function () { try { localStorage.clear(); } catch (e) {} location.hash = '#/'; location.reload(); });
+        }, true); } })]));
+    /* More settings (rare) */
+    var tf = UI.field('settings:title', { type: 'text', maxlength: '40', id: 'f-title' }, st.title);
+    function commit() {
+      var v = tf.value.trim(); delete UI.drafts['settings:title'];
+      if (v === st.title) { tf.value = st.title; return; }
+      var r = window.Store.setTitle(v); if (!r || r.ok === false) { UI.toast((r && r.message) || 'Title must be 1 to 40 characters'); tf.value = st.title; }
+    }
+    tf.addEventListener('blur', commit);
+    tf.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tf.blur(); } });
+    var det = h('details', { class: 'disc glass' }, [h('summary', null, [h('span', { text: 'More settings' }), UI.icon('chevron', 22)]),
+      h('div', { class: 'inner' }, [
+        h('div', { class: 'set-row col' }, [h('label', { class: 'lbl', for: 'f-title', text: 'Title' }), tf]),
+        h('div', { class: 'set-row' }, [h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { class: 'lbl', text: 'Reduce glass effects' }), h('span', { class: 'sub', text: 'Solid panels, easier on older phones' })]),
+          UI.sw('Reduce glass effects', UI.prefs.reduce, function (v) { UI.prefs.reduce = v; UI.savePrefs(); UI.applyPrefs(); rerender(); })])])]);
+    if (UI.moreOpen) det.open = true;
+    det.addEventListener('toggle', function () { UI.moreOpen = det.open; });
+    body.appendChild(det);
+    /* About */
     body.appendChild(h('span', { class: 'sec-label', text: 'About' }));
     body.appendChild(h('div', { class: 'card glass' }, [
       h('div', { class: 'syncline' }, [h('span', { text: 'BMT Pack & Stock' }), h('span', { text: VERSION })]),
-      h('span', { class: 'helper', style: 'padding:0', text: (window.PACKLIST && window.PACKLIST.disclaimer) || '' })]));
-    body.appendChild(h('button', { type: 'button', class: 'btn danger', style: 'align-self:flex-start', text: 'Reset everything', onclick: function () {
-      UI.confirm('Reset everything?', 'This deletes your list, your stock, your notes and your settings from this phone. Download a backup first if you want to keep a copy.', 'Delete everything', function () {
-        var pc = Promise.resolve();
-        if (notifyOk('cancelAll')) { try { pc = Promise.resolve(window.Notify.cancelAll()).catch(function () {}); } catch (e) {} }
-        pc.then(function () { try { localStorage.clear(); } catch (e) {} location.hash = '#/'; location.reload(); });
-      }, true); } }));
+      h('span', { class: 'helper', style: 'padding:0', text: (window.PACKLIST && window.PACKLIST.disclaimer) || '' }),
+      h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: 'Show the tutorial again', onclick: function () { UI.openTutorial(mode); } })]));
     root.appendChild(body);
     return root;
   };
