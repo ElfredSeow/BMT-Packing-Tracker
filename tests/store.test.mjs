@@ -686,14 +686,14 @@ test('addPackItem adds a custom item; hidePackItem hides a seed item and deletes
   assert.equal(env.Store.hidePackItem(r.id).ok, true);
   assert.equal(packItem(env, r.id), undefined); assert.deepEqual(S(env).packing, []);
   assert.equal(PACK(env).counts.total, base);
-  assert.equal(env.Store.hidePackItem('watch').ok, true);
-  assert.equal(packItem(env, 'watch'), undefined);
+  assert.equal(env.Store.hidePackItem('goggles').ok, true);
+  assert.equal(packItem(env, 'goggles'), undefined);
   assert.equal(S(env).packing[0].status, 'hidden');
   assert.equal(PACK(env).counts.total, base - 1);
-  assert.equal(env.Store.setPackStatus('watch', 'packed').ok, false);
+  assert.equal(env.Store.setPackStatus('goggles', 'packed').ok, false);
   assert.equal(env.Store.hidePackItem('nope').ok, false);
   env.Store.resetPacking();
-  assert.equal(PACK(env).counts.total, base); assert.ok(packItem(env, 'watch'));
+  assert.equal(PACK(env).counts.total, base); assert.ok(packItem(env, 'goggles'));
 });
 test('addPackItem without a category makes a non-stock item', () => {
   const env = makeEnv(); env.Store.init();
@@ -712,17 +712,17 @@ test('resetPacking clears every entry back to seed defaults', () => {
 });
 test('movePackedToStock creates new items, restocks same-name items, marks moved and logs restocks', () => {
   const env = withItems([
-    mk({ id: 'toothpaste', name: 'TOOTHPASTE', category: 'Toiletries', kind: 'levels', levels: [40], order: 1 }),
+    mk({ id: 'wet-wipes', name: 'WET WIPES', category: 'Toiletries', kind: 'levels', levels: [40], order: 1 }),
     mk({ id: 'pen', name: 'pens', category: 'Supplies', kind: 'count', levels: [], qty: 1, unit: 'pen', order: 2 })]);
   const P = env.Store.setPackStatus;
-  ['toothpaste', 'pens', 'underwear', 'body-wash', 'nric'].forEach((id) => P(id, 'packed'));
+  ['wet-wipes', 'pens', 'underwear', 'body-wash', 'nric'].forEach((id) => P(id, 'packed'));
   env.Store.setPackStatus('detergent', 'buy');   // not packed: stays out
   assert.equal(PACK(env).toMove, 4);
   const r = env.Store.movePackedToStock();
   assert.equal(r.ok, true); assert.equal(r.message, 'Moved 4 items into your stock');
   const st = S(env);
-  // existing levels item: +2 containers of 100 (toothpaste seed qty 2)
-  assert.deepEqual(item(env, 'toothpaste').levels, [40, 100, 100]);
+  // existing levels item: +2 containers of 100 (wet wipes seed qty 2)
+  assert.deepEqual(item(env, 'wet-wipes').levels, [40, 100, 100]);
   // existing count item: +3 pens
   assert.equal(item(env, 'pen').qty, 4);
   // new items: underwear (count 10) and body wash (levels 1)
@@ -732,16 +732,16 @@ test('movePackedToStock creates new items, restocks same-name items, marks moved
   assert.equal(st.items.length, 4);
   // moved flags set; nric (stock null) is untouched
   const byId = Object.fromEntries(st.packing.map((e) => [e.id, e]));
-  ['toothpaste', 'pens', 'underwear', 'body-wash'].forEach((id) => assert.equal(byId[id].moved, true, id));
+  ['wet-wipes', 'pens', 'underwear', 'body-wash'].forEach((id) => assert.equal(byId[id].moved, true, id));
   assert.equal(byId.nric.moved, false);
   assert.equal(PACK(env).toMove, 0);
   assert.equal(packItem(env, 'underwear').moved, true);
   // History reads them as restocks
   const h = env.Store.sel.history(env.Store.getState(), 'restock', 30, new Date());
   const names = h[0].entries.map((e) => e.name).sort();
-  assert.deepEqual(plain(names), ['Body wash or soap', 'Underwear', 'pens', 'TOOTHPASTE'].sort());
+  assert.deepEqual(plain(names), ['Body wash or soap', 'Underwear', 'pens', 'WET WIPES'].sort());
   assert.equal(h[0].entries.find((e) => e.name === 'pens').units, 3);
-  assert.equal(h[0].entries.find((e) => e.name === 'TOOTHPASTE').units, 2);
+  assert.equal(h[0].entries.find((e) => e.name === 'WET WIPES').units, 2);
   // second call moves nothing
   const n = st.log.length;
   const r2 = env.Store.movePackedToStock();
@@ -750,7 +750,7 @@ test('movePackedToStock creates new items, restocks same-name items, marks moved
 });
 test('movePackedToStock skips stock:null items, and a toggled-off then packed-again item is not moved twice', () => {
   const env = makeEnv(); env.Store.init();
-  ['nric', 'watch', 'hangers'].forEach((id) => env.Store.setPackStatus(id, 'packed'));
+  ['nric', 'goggles', 'hangers'].forEach((id) => env.Store.setPackStatus(id, 'packed'));
   assert.equal(PACK(env).toMove, 0);
   const r = env.Store.movePackedToStock();
   assert.equal(r.moved, 0); assert.deepEqual(S(env).items, []);
@@ -794,26 +794,48 @@ test('PACKLIST has no leave group, and issued is one short line', () => {
   const env = makeEnv();
   assert.ok(!env.win.PACKLIST.groups.some((g) => g.key === 'leave'));
   assert.ok(!env.win.PACKLIST.items.some((i) => i.group === 'leave'));
-  assert.equal(env.win.PACKLIST.issued.text, 'Uniforms, boots and field gear are issued in BMT. Do not buy them.');
+  assert.equal(env.win.PACKLIST.issued.text, 'SAF will issue you a Polar smart watch, so there is no need to bring one. Toothpaste, uniforms, boots and field gear are provided too. Do not buy them.');
   env.win.PACKLIST.items.forEach((i) => assert.ok(i.tip.length <= 90, i.id));
+});
+test('PACKLIST update: removed items are gone, new quantities and stock, old saved entries are ignored', () => {
+  const env = boot({ items: [], packing: [{ id: 'watch', status: 'packed', moved: false, custom: null }, { id: 'toothpaste', status: 'packed', moved: false, custom: null }] });
+  assert.equal(S(env).loadError, null); assert.equal(S(env).ready, true);
+  const list = plain(env.win.PACKLIST.items), by = (id) => list.find((i) => i.id === id);
+  ['watch', 'toothpaste', 'lip-balm', 'plastic-bags'].forEach((id) => assert.equal(by(id), undefined, id));
+  assert.equal(by('detergent').name, 'Detergent');
+  assert.equal(by('toilet-paper').qty, '6-7 rolls'); assert.equal(by('toilet-paper').stock.qty, 7);
+  [['ziplock-small', 10], ['ziplock-big', 20]].forEach(([id, n]) => {
+    const st = by(id).stock;
+    assert.deepEqual([st.category, st.kind, st.qty, st.unit], ['Supplies', 'count', n, 'bag'], id);
+  });
+  assert.equal(by('multi-port-charger').stock, null); assert.equal(by('multi-port-charger').qty, '1');
+  assert.equal(by('portable-fan').stock, null); assert.equal(by('portable-fan').qty, 'At least 1');
+  const total = list.length;
+  assert.deepEqual(plain(PACK(env).counts), { total, packed: 0, buy: 0, todo: total });
+  assert.equal(PACK(env).toMove, 0);
+  ['watch', 'toothpaste'].forEach((id) => {
+    assert.equal(packItem(env, id), undefined, id);
+    assert.equal(env.Store.setPackStatus(id, 'packed').ok, false, id);
+  });
+  assert.equal(env.Store.movePackedToStock().moved, 0); assert.deepEqual(S(env).items, []);
 });
 test('addStarterStock creates new items (count and levels) and logs restocks', () => {
   const env = makeEnv(); env.Store.init();
-  const r = env.Store.addStarterStock([{ id: 'underwear', qty: 8 }, { id: 'toothpaste', qty: 2 }]);
+  const r = env.Store.addStarterStock([{ id: 'underwear', qty: 8 }, { id: 'wet-wipes', qty: 2 }]);
   assert.equal(r.ok, true); assert.equal(r.message, 'Added 2 items to your stock');
-  const u = S(env).items.find((i) => i.name === 'Underwear'), t = S(env).items.find((i) => i.name === 'Toothpaste');
+  const u = S(env).items.find((i) => i.name === 'Underwear'), t = S(env).items.find((i) => i.name === 'Wet wipes');
   assert.equal(u.kind, 'count'); assert.equal(u.qty, 8); assert.equal(u.category, 'Clothing'); assert.equal(u.unit, 'pair');
-  assert.equal(t.kind, 'levels'); assert.deepEqual(t.levels, [100, 100]); assert.equal(t.unit, 'tube');
+  assert.equal(t.kind, 'levels'); assert.deepEqual(t.levels, [100, 100]); assert.equal(t.unit, 'pack');
   assert.equal(S(env).log.filter((l) => l.kind === 'add').length, 2, 'new items log as add, like movePackedToStock');
   assert.equal(env.saved().items.length, 2);
   assert.equal(env.Store.addStarterStock([{ id: 'panadol', qty: 1 }]).message, 'Added 1 item to your stock');
 });
 test('addStarterStock merges into an existing same-name item', () => {
   const env = withItems([
-    mk({ id: 'toothpaste', name: 'TOOTHPASTE', levels: [40], order: 1 }),
+    mk({ id: 'wet-wipes', name: 'WET WIPES', levels: [40], order: 1 }),
     mk({ id: 'pen', name: 'pens', category: 'Supplies', kind: 'count', levels: [], qty: 1, unit: 'pen', order: 2 })]);
-  env.Store.addStarterStock([{ id: 'toothpaste', qty: 3 }, { id: 'pens', qty: 4 }]);
-  assert.deepEqual(item(env, 'toothpaste').levels, [40, 100, 100, 100]);
+  env.Store.addStarterStock([{ id: 'wet-wipes', qty: 3 }, { id: 'pens', qty: 4 }]);
+  assert.deepEqual(item(env, 'wet-wipes').levels, [40, 100, 100, 100]);
   assert.equal(item(env, 'pen').qty, 5);
   assert.equal(S(env).items.length, 2);
 });
@@ -831,7 +853,7 @@ test('addStarterStock ignores qty 0, unknown ids and non-stock items; handles cu
 });
 test('sel.starterList groups stock items by category and reports have', () => {
   const env = withItems([
-    mk({ id: 'toothpaste', name: 'toothpaste', levels: [40, 100], order: 1 }),
+    mk({ id: 'wet-wipes', name: 'wet wipes', levels: [40, 100], order: 1 }),
     mk({ id: 'u', name: 'Underwear', category: 'Clothing', kind: 'count', levels: [], qty: 6, order: 2 })]);
   const list = plain(env.Store.sel.starterList(env.Store.getState()));
   const stockItems = env.win.PACKLIST.items.filter((i) => i.stock);
@@ -839,7 +861,7 @@ test('sel.starterList groups stock items by category and reports have', () => {
   list.forEach((g) => g.items.forEach((i) => assert.equal(stockItems.find((x) => x.id === i.id).stock.category, g.category)));
   assert.ok(!list.some((g) => g.items.some((i) => i.id === 'nric')));
   const all = list.flatMap((g) => g.items);
-  assert.deepEqual(all.find((i) => i.id === 'toothpaste'), { id: 'toothpaste', name: 'Toothpaste', unit: 'tube', kind: 'levels', have: 2 });
+  assert.deepEqual(all.find((i) => i.id === 'wet-wipes'), { id: 'wet-wipes', name: 'Wet wipes', unit: 'pack', kind: 'levels', have: 2 });
   assert.equal(all.find((i) => i.id === 'underwear').have, 6);
   assert.equal(all.find((i) => i.id === 'panadol').have, 0);
   assert.deepEqual(list.map((g) => g.category), ['Toiletries', 'Skincare', 'Remedies', 'Clothing', 'Supplies']);
