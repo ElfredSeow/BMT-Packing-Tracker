@@ -24,7 +24,7 @@ State (getState()) gains:
 - profile: { enlistDate: 'YYYY-MM-DD'|null, reminderOn: true, reminderTime: '22:00', onboarded: false }
 - packing: [{ id, status: 'todo'|'packed'|'buy'|'skip'|'hidden', moved: bool, custom: {name, qty, tip, group, stock}|null }]
   Only entries that differ from the seed default are stored; seed items default to status 'todo'.
-- ready is true right after init() (no loading state, no load errors from the network). title default 'BMT Pack & Stock'.
+- ready is true right after init() (no loading state, no load errors from the network). title default 'BMT Packing Buddy'.
 - First launch: no stock items at all (empty kit), packing all 'todo'.
 Actions:
 - setProfile(patch)                      merge into profile

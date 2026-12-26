@@ -1,6 +1,7 @@
 {
-  "name": "BMT Pack & Stock",
-  "short_name": "BMT Pack",
+  "name": "BMT Packing Buddy",
+  "short_name": "Packing Buddy",
+  "description": "BMT? I'm always ready. Your BMT packing list and stock tracker. Works offline.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

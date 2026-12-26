@@ -1,4 +1,6 @@
-# BMT Pack & Stock
+# BMT Packing Buddy
+
+*BMT? I'm always ready.*
 
 An unofficial packing list and offline stock tracker for new recruits heading to Basic Military Training (BMT) in Singapore.
 
@@ -17,7 +19,7 @@ _Screenshots coming soon._
 ## Install on Android
 
 1. On your phone, open the **[Releases page](../../releases)** of this repository.
-2. Under the newest release, tap the `.apk` file (named `BMT-Pack-and-Stock-...apk`) to download it. The `latest` entry is the newest automatic build; numbered releases (v1.0.0 and so on) are the stable ones.
+2. Under the newest release, tap the `.apk` file (named `BMT-Packing-Buddy-...apk`) to download it. The `latest` entry is the newest automatic build; numbered releases (v1.0.0 and so on) are the stable ones.
 3. Open the downloaded file. Android will ask you to allow installs from your browser (or Files app). Allow it for this one install.
 4. Tap **Install**, then **Open**. On first launch, allow notifications if you want the 10pm reminder. If Android shows an "Alarms & reminders" screen, switch it on so the reminder arrives on time.
 

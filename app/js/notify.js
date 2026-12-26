@@ -1,4 +1,4 @@
-/* BMT Pack & Stock: nightly stock-check reminder.
+/* BMT Packing Buddy: nightly stock-check reminder.
    Uses @capacitor/local-notifications through window.Capacitor.Plugins.LocalNotifications (the native runtime injects
    it; there is no bundler). In a plain browser every method resolves to 'unavailable' and nothing throws. */
 (function () {

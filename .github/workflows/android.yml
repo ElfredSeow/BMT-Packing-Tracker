@@ -55,7 +55,7 @@ jobs:
             NAME="$(git rev-parse --short HEAD)"
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "file=BMT-Pack-and-Stock-$NAME.apk" >> "$GITHUB_OUTPUT"
+          echo "file=BMT-Packing-Buddy-$NAME.apk" >> "$GITHUB_OUTPUT"
 
       - name: Sync web app into the Android project
         run: npx cap sync android
@@ -104,7 +104,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --title "BMT Pack & Stock $GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" --title "BMT Packing Buddy $GITHUB_REF_NAME" --generate-notes
           gh release upload "$GITHUB_REF_NAME" "${{ steps.ver.outputs.file }}" --clobber
 
       - name: Publish rolling 'latest' prerelease (main build)

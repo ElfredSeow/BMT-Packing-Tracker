@@ -1,4 +1,4 @@
-/* BMT Packing Tracker - the suggested packing list (seed data, read-only).
+/* BMT Packing Buddy - the suggested packing list (seed data, read-only).
    Unofficial: gathered from tips past recruits shared on Reddit and NS guides. The enlistment letter always wins.
    stock: what "Move packed items into my stock" creates (null = not tracked as stock).
      category: one of Store CATS; kind: 'count' (whole things) or 'levels' (bottles/tubes/packs tracked in %);

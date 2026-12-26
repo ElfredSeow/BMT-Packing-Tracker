@@ -1,4 +1,4 @@
-# BMT Pack & Stock v1.1: build contract
+# BMT Packing Buddy v1.1: build contract
 
 Read CONTRACT.md first (v1.0). This file only lists what changes in v1.1. The look (Night lake + Glass, Nunito,
 peach/lavender on navy) does NOT change.

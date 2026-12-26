@@ -1,10 +1,10 @@
-/* BMT Pack & Stock: data layer. Defines window.Store (see CONTRACT.md).
+/* BMT Packing Buddy: data layer. Defines window.Store (see CONTRACT.md).
    Fully offline: all state lives in memory and is saved to localStorage after every change. No network, no account. */
 (function () {
   'use strict';
 
   var CATS = ['Toiletries', 'Skincare', 'Remedies', 'Clothing', 'Food', 'Supplies'];
-  var DEFAULT_TITLE = 'BMT Pack & Stock';
+  var DEFAULT_TITLE = 'BMT Packing Buddy';
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var KEY_STATE = 'bmtpack.state.v1';
@@ -134,7 +134,7 @@
     out.homeList = (Array.isArray(o.homeList) ? o.homeList : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.tripKey === 'string'; })
       .map(function (x) { return { id: x.id, tripKey: x.tripKey, itemId: x.itemId ? String(x.itemId) : null, text: str(x.text), done: x.done === true, createdAt: toIso(x.createdAt) }; });
     out.bookoutAt = isoOrNull(o.bookoutAt); out.bookinAt = isoOrNull(o.bookinAt);
-    out.title = typeof o.title === 'string' && o.title.trim() && o.title.length <= 40 ? o.title : DEFAULT_TITLE;
+    out.title = typeof o.title === 'string' && o.title.trim() && o.title.length <= 40 && o.title !== 'BMT Pack & Stock' ? o.title : DEFAULT_TITLE;
     out.profile = normProfile(o.profile);
     out.packing = normPacking(o.packing);
     return out;

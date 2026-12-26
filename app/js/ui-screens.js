@@ -1,4 +1,4 @@
-/* BMT Pack & Stock - screens. Each screen fn(state, route) returns an element (or null = go home). */
+/* BMT Packing Buddy - screens. Each screen fn(state, route) returns an element (or null = go home). */
 (function () {
   'use strict';
   var UI = window.UI, h = UI.h;
@@ -472,7 +472,7 @@
   };
 
   /* ================= shared bits ================= */
-  var VERSION = 'v1.1.0';
+  var VERSION = 'v1.2.0';
   function today() { try { return S().dayKey(Date.now()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
   function notifyOk(fn) { return !!(window.Notify && typeof window.Notify[fn] === 'function'); }
   function notifyCall(fn, arg) {
@@ -535,8 +535,9 @@
   UI.screens.welcome = function (st) {
     var w = UI.wel, P = window.PACKLIST || {}, root = h('div', { class: 'screen' });
     if (w.step === 1 || !w.mode) {
-      root.appendChild(UI.lake(false, [UI.headline('BMT Pack & Stock')]));
+      root.appendChild(UI.lake(false, [UI.headline('BMT Packing Buddy')]));
       var b1 = h('div', { class: 'body pull' });
+      b1.appendChild(h('p', { class: 'wel-slogan', text: 'BMT? I\u2019m always ready.' }));
       b1.appendChild(h('p', { class: 'wel-q', text: 'Where are you now?' }));
       b1.appendChild(h('div', { class: 'mode-cards' }, [
         modeCard('prepack', 'flag', 'Getting ready to enlist', 'Build your packing list'),
@@ -906,7 +907,7 @@
     /* About */
     body.appendChild(h('span', { class: 'sec-label', text: 'About' }));
     body.appendChild(h('div', { class: 'card glass' }, [
-      h('div', { class: 'syncline' }, [h('span', { text: 'BMT Pack & Stock' }), h('span', { text: VERSION })]),
+      h('div', { class: 'syncline' }, [h('span', { text: 'BMT Packing Buddy \u00b7 BMT? I\u2019m always ready.' }), h('span', { text: VERSION })]),
       h('span', { class: 'helper', style: 'padding:0', text: (window.PACKLIST && window.PACKLIST.disclaimer) || '' }),
       h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', text: 'Show the tutorial again', onclick: function () { UI.openTutorial(mode); } })]));
     root.appendChild(body);

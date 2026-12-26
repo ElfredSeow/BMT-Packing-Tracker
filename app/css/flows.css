@@ -1,4 +1,4 @@
-/* BMT Pack & Stock v1.1 flows: welcome, tutorial, pack rows, stock up, settings, nudge. Uses app.css variables. */
+/* BMT Packing Buddy v1.1 flows: welcome, tutorial, pack rows, stock up, settings, nudge. Uses app.css variables. */
 
 /* welcome */
 .wel-q { font-size: 18px; font-weight: 800; padding: 6px 4px 0; }
@@ -106,3 +106,6 @@
   .tut > .lake { max-width: 1080px; }
   .s-pack .rows, .s-stockup .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Slogan under the app name on the welcome screen */
+.wel-slogan{margin:0 0 18px;font-weight:900;font-style:italic;text-transform:uppercase;font-size:20px;letter-spacing:.4px;color:var(--peach,#F0B9A8)}

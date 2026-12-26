@@ -1,4 +1,4 @@
-/* BMT Pack & Stock - UI base: DOM helpers, routing, scene art, toasts, sheets, tab bar. */
+/* BMT Packing Buddy - UI base: DOM helpers, routing, scene art, toasts, sheets, tab bar. */
 (function () {
   'use strict';
   var SVGNS = 'http://www.w3.org/2000/svg';

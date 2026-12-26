@@ -1,4 +1,4 @@
-/* BMT Pack & Stock - UI entry: render loop, welcome gate, init. */
+/* BMT Packing Buddy - UI entry: render loop, welcome gate, init. */
 (function () {
   'use strict';
   var UI = window.UI, h = UI.h, lastKey = null, redirecting = false;
@@ -35,7 +35,7 @@
       var nf = view.querySelector('[data-k="' + fk.replace(/"/g, '\\"') + '"]');
       if (nf) { try { nf.focus({ preventScroll: true }); if (ss != null) nf.setSelectionRange(ss, se); } catch (e) {} }
     }
-    document.title = st.title || 'BMT Pack & Stock';
+    document.title = st.title || 'BMT Packing Buddy';
     if (UI.logDyn) UI.refreshLog();
     if (UI.picker) UI.refreshPicker();
     // Tutorial: once, right after the welcome screen (also if the app was closed during it).

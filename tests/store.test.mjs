@@ -50,7 +50,7 @@ test('first launch: ready at once, empty kit, default title/profile, all packing
   env.Store.init();
   const st = S(env);
   assert.equal(st.ready, true); assert.equal(st.booting, false); assert.equal(st.netErr, false); assert.equal(st.loadError, null);
-  assert.equal(st.title, 'BMT Pack & Stock');
+  assert.equal(st.title, 'BMT Packing Buddy');
   assert.deepEqual(st.items, []); assert.deepEqual(st.log, []); assert.deepEqual(st.packing, []);
   assert.deepEqual(st.profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
   const p = env.Store.sel.packing(env.Store.getState());
@@ -882,14 +882,14 @@ test('importBackup replaces existing data and rejects junk without changing anyt
   assert.deepEqual(S(env).items, []);
   assert.deepEqual(S(env).profile, { enlistDate: null, reminderOn: true, reminderTime: '22:00', onboarded: false, mode: null, tutorialDone: false, enlistNudgeDismissed: false });
   assert.deepEqual(plain(S(env).packing), [{ id: 'nric', status: 'packed', moved: false, custom: null }]);
-  assert.equal(S(env).title, 'BMT Pack & Stock');
+  assert.equal(S(env).title, 'BMT Packing Buddy');
 });
 test('resetAll returns to a first launch', () => {
   const env = withItems([mk()]);
   env.Store.setProfile({ onboarded: true }); env.Store.setPackStatus('nric', 'packed');
   env.Store.resetAll();
   const st = S(env);
-  assert.deepEqual(st.items, []); assert.deepEqual(st.packing, []); assert.equal(st.profile.onboarded, false); assert.equal(st.title, 'BMT Pack & Stock');
+  assert.deepEqual(st.items, []); assert.deepEqual(st.packing, []); assert.equal(st.profile.onboarded, false); assert.equal(st.title, 'BMT Packing Buddy');
 });
 
 /* ---------- week ---------- */
